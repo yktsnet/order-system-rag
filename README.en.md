@@ -6,6 +6,20 @@
 
 A demo that uses trade document PDFs from the procurement domain (quotations, invoices, delivery notes) to show side-by-side how RAG and Text-to-SQL answer the same question differently — demonstrating the design decision of "choosing the right tool based on the nature of the question."
 
+
+## Screenshots
+
+`docker compose up` reproduces the same screens locally.
+
+| Document management | Data search |
+|---|---|
+| ![Document management screen](docs/screenshots/order-rag03.png) | ![Data search screen](docs/screenshots/order-rag02.png) |
+| Filters the 30 quotations, invoices, and delivery notes by type. The drag-and-drop upload area conveys the workflow of documents arriving continuously | Takes a question about the documents and shows the RAG (document search) and Text-to-SQL (aggregation) answers side by side |
+
+![Usage guide screen](docs/screenshots/order-rag01.png)
+
+The usage guide pairs each question with what one method does well and what the other structurally cannot do. For "What is the total order amount for Tokyo Shoji?", vector search only retrieves the top few documents and cannot aggregate over everything, while Text-to-SQL answers exhaustively with `SUM`.
+
 ## Quick Start
 
 ### Prerequisites
@@ -95,8 +109,8 @@ The baseline measurements that preceded this comparison (foundation defects foun
 | Document Understanding | Azure AI Document Intelligence (prebuilt-invoice) | Structured-extraction accuracy and confidence scores are at the core of the requirements. A dedicated service is more reliable than a general-purpose multimodal LLM. |
 | Vector Search | Azure AI Search (HNSW, 3072 dims) | Consolidates the entire RAG backbone into Azure to replicate enterprise Azure RAG. The embedding provider is free to choose by design. |
 | Structured Search | SQLite (`documents` / `items` tables) | Directly tables the extracted document data. At this scale, adding a load target to the existing extract→load pipeline is lightweight enough that a separate service was unnecessary. |
-| Embedding | Gemini `gemini-embedding-001` | Free tier (1,500 req/min) keeps the always-on public Demo at zero cost. |
-| LLM (routing, SQL generation, generation) | Gemini (swappable to Azure OpenAI) | Free tier sustains always-on availability. Designed so Azure OpenAI can be swapped in for enterprise requirements. |
+| Embedding | Gemini `gemini-embedding-001` | Free tier (1,500 req/min) keeps the public demo at zero cost. |
+| LLM (routing, SQL generation, generation) | Gemini (swappable to Azure OpenAI) | The permanent free tier keeps hosting cost at zero. Designed so Azure OpenAI can be swapped in for enterprise requirements. |
 | Orchestration | LangGraph StateGraph | Implements both LLM branching and deterministic branching patterns in a single graph via `conditional_edges`, splitting SQL and RAG paths. |
 | API | FastAPI + Uvicorn | Serves both the API and React static files from a single container, simplifying port management. |
 | Demo UI | React + TypeScript + Vite + shadcn/ui (Catppuccin Latte + Teal accent) | — |
@@ -107,7 +121,7 @@ The baseline measurements that preceded this comparison (foundation defects foun
 Key points only. The full text of each decision (what was rejected and why) is in [docs/design-decisions.md](docs/design-decisions.md) (Japanese).
 
 - **Compare RAG and Text-to-SQL on the same domain**: Provides empirical grounds to avoid selection mismatches, such as forcing structured aggregation through RAG or SQL-ifying free-text fields.
-- **Azure for the AI layer only, Gemini as the generation default**: Document Intelligence and AI Search are used via their APIs, while embedding and generation run on Gemini's free tier to keep the always-on Demo at zero cost (swappable to Azure OpenAI by design).
+- **Azure for the AI layer only, Gemini as the generation default**: Document Intelligence and AI Search are used via their APIs, while embedding and generation run on Gemini's free tier to keep the demo at zero cost (swappable to Azure OpenAI by design).
 - **A purpose-built SQL schema**: The existing procurement DB was synthetic data with no shared source, so it was not reused; new `documents` / `items` tables were built to match this repo's extracted JSON.
 - **Two-value routing**: Questions covered by the SQL schema are always more accurate with structured data, so the "both" classification was removed.
 - **The LLM infers refusal reasons**: The "no assertion without evidence" principle is guaranteed deterministically, and only the verbalization of the reason is delegated to the LLM.
@@ -130,7 +144,7 @@ Key points only. The full text of each decision (what was rejected and why) is i
 
 ## Deploy
 
-Self-hosted (NixOS) + always-on via Cloudflare Tunnel.
+Self-hosted (NixOS), published via Cloudflare Tunnel.
 
 ```bash
 docker compose up -d --build

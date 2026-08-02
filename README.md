@@ -6,6 +6,19 @@
 
 発注ドメインの取引先帳票 PDF（見積書・請求書・納品書）を題材に、同じ質問に対して RAG と Text-to-SQL がどう異なる答え方をするかを並べて比較し、「質問の性質でツールを選ぶ設計判断」を実証する。
 
+## Screenshots
+
+`docker compose up` で同じ画面をローカルに再現できる。
+
+| 帳票管理 | データ検索 |
+|---|---|
+| ![帳票管理画面](docs/screenshots/order-rag03.png) | ![データ検索画面](docs/screenshots/order-rag02.png) |
+| 見積書・請求書・納品書 30 枚を種別で絞り込む。D&D アップロードエリアで「継続的に届く帳票」という業務フローを示す | 帳票への質問を受け、RAG（帳票検索）と Text-to-SQL（集計）の2経路で回答を並べて比較する |
+
+![使い分けガイド画面](docs/screenshots/order-rag01.png)
+
+使い分けガイド。同じ質問に対し、どちらの手法が得意でどちらが構造的に答えられないかを対にして示す。「東京商事の受注合計金額は？」ならベクタ検索は上位数枚しか拾えず全件集計に向かない一方、Text-to-SQL は `SUM` で漏れなく答えられる、という判断基準を可視化する。
+
 ## Quick Start
 
 ### Prerequisites
@@ -95,8 +108,8 @@ flowchart TD
 | 文書理解 | Azure AI Document Intelligence (prebuilt-invoice) | 帳票の構造化精度と信頼度スコアが要件の核。汎用マルチモーダル LLM より専用サービスが堅い |
 | ベクタ検索 | Azure AI Search (HNSW, 3072次元) | RAG の背骨ごと Azure に集約しエンタープライズ Azure RAG を再現。embedding の生成元は AI Search の設計上フリー |
 | 構造化検索 | SQLite（`documents` / `items` テーブル） | 帳票抽出データをそのまま構造化テーブル化。独立サービスを新設せず、既存の「抽出→登録」工程にロード先を1本足すだけで済む規模のため軽量な選択にした |
-| Embedding | Gemini `gemini-embedding-001` | 無料枠（1分1500リクエスト）で常時公開 Demo のコストをゼロに保つ |
-| LLM（ルーティング・SQL生成・生成） | Gemini（差し替えで Azure OpenAI） | 恒久無料枠で常時公開を維持。エンタープライズ要件では Azure OpenAI に差し替え可能に設計 |
+| Embedding | Gemini `gemini-embedding-001` | 無料枠（1分1500リクエスト）で公開 Demo のコストをゼロに保つ |
+| LLM（ルーティング・SQL生成・生成） | Gemini（差し替えで Azure OpenAI） | 恒久無料枠で公開コストをゼロに保つ。エンタープライズ要件では Azure OpenAI に差し替え可能に設計 |
 | オーケストレーション | LangGraph StateGraph | `conditional_edges` で LLM 分岐と決定的分岐の両パターンを1グラフに実装し、SQL経路・RAG経路を分岐させる |
 | API | FastAPI + Uvicorn | 単一コンテナで API と React 静的ファイルを同居させ、ポート管理を単純化 |
 | Demo UI | React + TypeScript + Vite + shadcn/ui (Catppuccin Latte + Teal アクセント) | — |
@@ -107,7 +120,7 @@ flowchart TD
 要点のみ。各判断の全文（何を捨てたか・なぜか）は [docs/design-decisions.md](docs/design-decisions.md) にある。
 
 - **RAG と Text-to-SQL を同一ドメインで比較する**: 構造化集計を無理に RAG でやる・自由記述を無理に SQL 化する、といった選定ミスマッチを実測で避けられるようにする
-- **Azure は AI 層のみ、生成は Gemini 既定**: Document Intelligence・AI Search を API 経由で使い、embedding・生成は無料枠の Gemini で常時公開コストをゼロに保つ（Azure OpenAI に差し替え可能な設計）
+- **Azure は AI 層のみ、生成は Gemini 既定**: Document Intelligence・AI Search を API 経由で使い、embedding・生成は無料枠の Gemini で公開コストをゼロに保つ（Azure OpenAI に差し替え可能な設計）
 - **SQL スキーマは自前**: 既存の発注 DB は合成データでソースが揃わず流用せず、本リポの抽出 JSON に合わせた `documents` / `items` テーブルを新設した
 - **ルーティングは2値**: SQL でカバーできる質問は構造化データの方が常に正確なため「両方」という分類を廃止した
 - **無回答の理由を LLM が推論する**: 「根拠が無ければ答えない」原則は決定的に保証し、理由の言語化のみ LLM に委ねる
@@ -130,7 +143,7 @@ flowchart TD
 
 ## Deploy
 
-自己ホスト（NixOS）+ Cloudflare Tunnel 経由で常時公開。
+自己ホスト（NixOS）+ Cloudflare Tunnel 経由で公開する構成。
 
 ```bash
 docker compose up -d --build
