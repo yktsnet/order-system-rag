@@ -52,3 +52,19 @@ nix-shell -p python3 --run "python3 -m py_compile src/api/main.py src/generate/r
 ```
 cd src/web && npm ci && npm run build
 ```
+
+## 保証
+
+`src/api/main.py` が公開する FastAPI エンドポイント（`POST /rag`、`GET /files`、`GET /files/{filename}`、`GET /pdf/{filename}`、`GET /health`）の HTTP レベルの入出力契約は、それを守るテストの直前に `# Guarantee: <英文1文>` で書く。一覧は `docs/guarantees.md` で、`docs/design-decisions.md` と同格の位置づけとする。**一覧に載っていない振る舞いは約束ではなく、予告なく変わりうる。**
+
+載せないもの:
+
+- `src/generate/rag.py`（`_is_safe_select` 等のアンダースコア始まり関数群、`check_relevance` / `RELEVANCE_THRESHOLD` を含むルーティング・検索・生成ロジック全般）と `src/ingest/extract.py`（`extract_field` / `extract_currency` / `extract_item` 等）。外部から直接呼び出されない内部実装であり、`tests/test_rag_logic.py`・`tests/test_extract.py` はそのユニットテスト
+  - 例外: `_is_safe_select` が担う「SELECT 以外の SQL を実行しない」という性質は API の安全保証として載せる。実装の置き換えは自由だが、性質の放棄は不可
+- `DIST_DIR` が存在する場合のみ有効になる静的ファイル配信（`/` および SPA アセット）
+
+保証の扱い:
+
+- 追加・変更・廃止の前に、英文とその日本語訳を Issue の保証節に置いて user の承認を受ける
+- コメントを直したら `python3 .claude/scripts/guarantees.py list --write` で `docs/guarantees.md` を書き出す。手で直さない
+- commit の前に `python3 .claude/scripts/guarantees.py changed` を実行し、承認に無い既存の保証が出たら user に聞く
