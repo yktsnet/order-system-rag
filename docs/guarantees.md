@@ -11,8 +11,8 @@ Behavior not listed here is not a promise and may change without notice.
 | Each element of search_results in the POST /rag response has only source_file/doc_type/vendor_name/invoice_id/invoice_total/score and does not contain full_text. | `test_rag_query_returns_expected_schema` |
 | POST /rag passes force_route in the request body ("sql" / "rag" / null when omitted) as is to the force_route argument of ask(). | `test_rag_query_forwards_force_route` |
 | POST /rag returns 422 without calling ask() if the request body has no question. | `test_rag_query_missing_question_returns_422` |
-| POST /rag returns 422 without calling ask() if force_route in the request body is a value that is neither "sql" nor "rag". | `test_rag_query_invalid_force_route_returns_422` |
-| GET /files returns 200 and returns all the extracted JSON files under src/ingest/extracted/ (currently 30) as an array. | `test_list_files_returns_all_extracted_documents` |
+| POST /rag returns 422 without calling ask() if force_route in the request body is a value other than "sql", "rag", or null. | `test_rag_query_invalid_force_route_returns_422` |
+| GET /files returns 200 with an array holding one metadata entry for each extracted JSON file under src/ingest/extracted/ (currently 30). | `test_list_files_returns_all_extracted_documents` |
 | Each element of the GET /files response contains at least source_file/doc_type/vendor_name/invoice_id/invoice_total/invoice_date. | `test_list_files_returns_all_extracted_documents` |
 | The GET /files response array is returned in ascending order of the extracted JSON file names. | `test_list_files_returns_documents_in_filename_order` |
 | GET /files/{filename} returns the corresponding extracted JSON as is when passed the name of an existing file. | `test_get_file_existing_returns_json` |
@@ -22,7 +22,7 @@ Behavior not listed here is not a promise and may change without notice.
 | GET /pdf/{filename} returns 404 when passed the name of a PDF file that does not exist. | `test_get_pdf_not_found_returns_404` |
 | GET /pdf/{filename} returns 400 when passed an extension other than .pdf. | `test_get_pdf_non_pdf_extension_returns_400` |
 | GET /health returns 200 with {"status": "ok"}. | `test_health_returns_ok` |
-| A request from an origin allowed by the CORS_ORIGINS environment variable gets that origin reflected in the access-control-allow-origin header. | `test_cors_allows_configured_origin` |
+| A request from an origin listed in the CORS_ORIGINS environment variable gets that origin reflected in the access-control-allow-origin header. | `test_cors_allows_configured_origin` |
 
 ## tests/test_rag_logic.py
 

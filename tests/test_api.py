@@ -99,7 +99,7 @@ def test_rag_query_missing_question_returns_422(mocker):
     mock_ask.assert_not_called()
 
 
-# Guarantee: POST /rag returns 422 without calling ask() if force_route in the request body is a value that is neither "sql" nor "rag".
+# Guarantee: POST /rag returns 422 without calling ask() if force_route in the request body is a value other than "sql", "rag", or null.
 def test_rag_query_invalid_force_route_returns_422(mocker):
     mock_ask = mocker.patch("src.api.main.ask")
 
@@ -111,7 +111,7 @@ def test_rag_query_invalid_force_route_returns_422(mocker):
 
 # ─── GET /files ───────────────────────────────────────────────────────────────
 
-# Guarantee: GET /files returns 200 and returns all the extracted JSON files under src/ingest/extracted/ (currently 30) as an array.
+# Guarantee: GET /files returns 200 with an array holding one metadata entry for each extracted JSON file under src/ingest/extracted/ (currently 30).
 # Guarantee: Each element of the GET /files response contains at least source_file/doc_type/vendor_name/invoice_id/invoice_total/invoice_date.
 def test_list_files_returns_all_extracted_documents():
     response = client.get("/files")
@@ -193,7 +193,7 @@ def test_health_returns_ok():
 
 # ─── CORS ─────────────────────────────────────────────────────────────────────
 
-# Guarantee: A request from an origin allowed by the CORS_ORIGINS environment variable gets that origin reflected in the access-control-allow-origin header.
+# Guarantee: A request from an origin listed in the CORS_ORIGINS environment variable gets that origin reflected in the access-control-allow-origin header.
 def test_cors_allows_configured_origin():
     # CORS_ORIGINS（本ファイル冒頭で http://localhost:5173 に設定）がレスポンスヘッダーに反映される
     origin = "http://localhost:5173"
