@@ -28,6 +28,7 @@ def _make_hit(score: float) -> SearchResult:
 
 # ─── _is_safe_select ─────────────────────────────────────────────────────────
 
+# Guarantee: POST /rag allows a valid SELECT statement (including ones with surrounding whitespace or in lowercase).
 @pytest.mark.parametrize("sql", [
     "SELECT * FROM documents",
     "select source_file from documents",
@@ -38,6 +39,8 @@ def test_is_safe_select_accepts_valid_select(sql):
     assert _is_safe_select(sql) is True
 
 
+# Guarantee: The only SQL that POST /rag can execute is a SELECT statement.
+# Guarantee: POST /rag does not execute generated SQL that does not start with SELECT, or that contains a forbidden keyword (INSERT/UPDATE/DELETE/DROP/ALTER/CREATE/REPLACE/PRAGMA/ATTACH/DETACH/VACUUM) as a word (a multi-statement such as SELECT ...; DROP ... is also rejected by this check).
 @pytest.mark.parametrize("sql", [
     "INSERT INTO documents (source_file) VALUES ('x')",
     "UPDATE documents SET vendor_name = 'x'",

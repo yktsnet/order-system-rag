@@ -45,6 +45,8 @@ def _make_response(route: str = "rag") -> RagResponse:
 
 # ─── POST /rag ────────────────────────────────────────────────────────────────
 
+# Guarantee: POST /rag returns, based on the return value of ask(), JSON that contains answer/refused/generation_model/query_embedding_dim/route/route_reason/sql_query/sql_rows/search_results.
+# Guarantee: Each element of search_results in the POST /rag response has only source_file/doc_type/vendor_name/invoice_id/invoice_total/score and does not contain full_text.
 def test_rag_query_returns_expected_schema(mocker):
     mocker.patch("src.api.main.ask", return_value=_make_response())
 
@@ -72,6 +74,7 @@ def test_rag_query_returns_expected_schema(mocker):
     ]
 
 
+# Guarantee: POST /rag passes force_route in the request body ("sql" / "rag" / null when omitted) as is to the force_route argument of ask().
 @pytest.mark.parametrize("force_route", ["sql", "rag", None])
 def test_rag_query_forwards_force_route(mocker, force_route):
     mock_ask = mocker.patch("src.api.main.ask", return_value=_make_response(route=force_route or "rag"))
@@ -86,6 +89,7 @@ def test_rag_query_forwards_force_route(mocker, force_route):
     mock_ask.assert_called_once_with("質問", force_route=force_route)
 
 
+# Guarantee: POST /rag returns 422 without calling ask() if the request body has no question.
 def test_rag_query_missing_question_returns_422(mocker):
     mock_ask = mocker.patch("src.api.main.ask")
 
@@ -95,6 +99,7 @@ def test_rag_query_missing_question_returns_422(mocker):
     mock_ask.assert_not_called()
 
 
+# Guarantee: POST /rag returns 422 without calling ask() if force_route in the request body is a value that is neither "sql" nor "rag".
 def test_rag_query_invalid_force_route_returns_422(mocker):
     mock_ask = mocker.patch("src.api.main.ask")
 
@@ -106,6 +111,8 @@ def test_rag_query_invalid_force_route_returns_422(mocker):
 
 # ─── GET /files ───────────────────────────────────────────────────────────────
 
+# Guarantee: GET /files returns 200 and returns all the extracted JSON files under src/ingest/extracted/ (currently 30) as an array.
+# Guarantee: Each element of the GET /files response contains at least source_file/doc_type/vendor_name/invoice_id/invoice_total/invoice_date.
 def test_list_files_returns_all_extracted_documents():
     response = client.get("/files")
 
@@ -116,6 +123,7 @@ def test_list_files_returns_all_extracted_documents():
     assert all(expected_keys <= item.keys() for item in body)
 
 
+# Guarantee: The GET /files response array is returned in ascending order of the extracted JSON file names.
 def test_list_files_returns_documents_in_filename_order():
     response = client.get("/files")
 
@@ -127,6 +135,7 @@ def test_list_files_returns_documents_in_filename_order():
 
 # ─── GET /files/{filename} ────────────────────────────────────────────────────
 
+# Guarantee: GET /files/{filename} returns the corresponding extracted JSON as is when passed the name of an existing file.
 def test_get_file_existing_returns_json():
     response = client.get("/files/delivery_01.json")
 
@@ -134,12 +143,14 @@ def test_get_file_existing_returns_json():
     assert response.json()["source_file"] == "delivery_01.pdf"
 
 
+# Guarantee: GET /files/{filename} returns 404 when passed the name of a file that does not exist.
 def test_get_file_not_found_returns_404():
     response = client.get("/files/does_not_exist.json")
 
     assert response.status_code == 404
 
 
+# Guarantee: GET /files/{filename} returns 400 when passed a file name that points outside EXTRACTED_DIR (for example %2e%2e).
 def test_get_file_path_traversal_returns_400():
     response = client.get("/files/%2e%2e")
 
@@ -148,6 +159,7 @@ def test_get_file_path_traversal_returns_400():
 
 # ─── GET /pdf/{filename} ──────────────────────────────────────────────────────
 
+# Guarantee: GET /pdf/{filename} returns 200 with content-type application/pdf when passed the name of an existing PDF file.
 def test_get_pdf_existing_returns_pdf():
     response = client.get("/pdf/delivery_01.pdf")
 
@@ -155,12 +167,14 @@ def test_get_pdf_existing_returns_pdf():
     assert response.headers["content-type"] == "application/pdf"
 
 
+# Guarantee: GET /pdf/{filename} returns 404 when passed the name of a PDF file that does not exist.
 def test_get_pdf_not_found_returns_404():
     response = client.get("/pdf/does_not_exist.pdf")
 
     assert response.status_code == 404
 
 
+# Guarantee: GET /pdf/{filename} returns 400 when passed an extension other than .pdf.
 def test_get_pdf_non_pdf_extension_returns_400():
     response = client.get("/pdf/delivery_01.json")
 
@@ -169,6 +183,7 @@ def test_get_pdf_non_pdf_extension_returns_400():
 
 # ─── GET /health ──────────────────────────────────────────────────────────────
 
+# Guarantee: GET /health returns 200 with {"status": "ok"}.
 def test_health_returns_ok():
     response = client.get("/health")
 
@@ -178,6 +193,7 @@ def test_health_returns_ok():
 
 # ─── CORS ─────────────────────────────────────────────────────────────────────
 
+# Guarantee: A request from an origin allowed by the CORS_ORIGINS environment variable gets that origin reflected in the access-control-allow-origin header.
 def test_cors_allows_configured_origin():
     # CORS_ORIGINS（本ファイル冒頭で http://localhost:5173 に設定）がレスポンスヘッダーに反映される
     origin = "http://localhost:5173"
