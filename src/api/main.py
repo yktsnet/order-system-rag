@@ -1,6 +1,6 @@
-"""RAG API エンドポイント。
+"""RAG API endpoints.
 
-実行:
+Run:
   nix-shell -p 'python3.withPackages (ps: with ps; [
     google-genai azure-search-documents python-dotenv fastapi uvicorn langgraph
   ])' --run "uvicorn src.api.main:app --reload --port 8002"
@@ -104,7 +104,7 @@ class FileMetaItem(BaseModel):
 
 
 def _doc_type_label(source_file: str) -> str:
-    """source_file 名のプレフィックスから日本語の帳票種別を返す。"""
+    """Return the Japanese document type from the prefix of the source_file name."""
     stem = source_file.rsplit(".", 1)[0]
     prefix = stem.rsplit("_", 1)[0]
     return _DOC_TYPE_LABELS.get(prefix, prefix)

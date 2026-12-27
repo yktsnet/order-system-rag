@@ -1,9 +1,9 @@
-"""src/api/main.py の FastAPI エンドポイントの結合テスト。
+"""Integration tests of the FastAPI endpoints in src/api/main.py.
 
-src.generate.rag.ask はAzure/Geminiへの実際の外部API呼び出しを含むため、
-src.api.main.ask（`from src.generate.rag import ask` でモジュールに束縛された参照）を
-モックしたうえで TestClient 経由でエンドポイントのレスポンス形式・バリデーション・
-分岐を検証する。LangGraphの実際のルーティング・検索・生成ロジックは対象外（Issue 22参照）。
+src.generate.rag.ask makes real external API calls to Azure/Gemini, so
+src.api.main.ask (the reference bound to the module by `from src.generate.rag import ask`) is
+mocked, and the response format, validation and branches of the endpoints are verified
+through TestClient. The actual routing, search and generation logic of LangGraph is out of scope (see Issue 22).
 """
 
 import os
@@ -129,7 +129,7 @@ def test_list_files_returns_documents_in_filename_order():
 
     assert response.status_code == 200
     source_files = [item["source_file"] for item in response.json()]
-    # 抽出JSONのファイル名（source_fileと同一ステム）のソート順で返る
+    # Returned in the sort order of the file names of the extracted JSON (same stem as source_file)
     assert source_files == sorted(source_files)
 
 
@@ -195,7 +195,7 @@ def test_health_returns_ok():
 
 # Guarantee: A request from an origin listed in the CORS_ORIGINS environment variable gets that origin reflected in the access-control-allow-origin header.
 def test_cors_allows_configured_origin():
-    # CORS_ORIGINS（本ファイル冒頭で http://localhost:5173 に設定）がレスポンスヘッダーに反映される
+    # CORS_ORIGINS (set to http://localhost:5173 at the top of this file) is reflected in the response header
     origin = "http://localhost:5173"
     response = client.get("/health", headers={"Origin": origin})
 

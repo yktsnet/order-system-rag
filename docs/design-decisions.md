@@ -1,44 +1,44 @@
 # Design Decisions
 
-order-system-rag の設計判断の全文。各判断は「何を選んだか」だけでなく「何を捨てたか・なぜか」まで記す。要点だけ知りたい場合は [README の Design Decisions](../README.md#design-decisions) を参照。
+The full text of the design decisions of order-system-rag. Each decision records not only "what was chosen" but also "what was discarded and why". For just the main points, see [Design Decisions in the README](../README.md#design-decisions).
 
-## RAG と Text-to-SQL を同一ドメインで比較する理由
+## Why RAG and Text-to-SQL are compared in the same domain
 
-発注業務では、フォーム入力＋バリデーション済みのクリーンな構造化データと、取引先から届く帳票 PDF の非構造な文面が両方発生する。同じドメイン・同じ質問に両手法をぶつけることで、「どちらの手法が何に強く、何に届かないか」を実測ベースで示す。売上集計・ランキングのような構造化集計を無理に RAG でやる、あるいは支払期限・特記事項のような自由記述を無理に SQL 化する、といった選定ミスマッチを避けることが主眼。
+Ordering work produces both clean structured data, entered through forms and validated, and the unstructured text of the document PDFs that arrive from business partners. Applying both methods to the same domain and the same questions shows, on the basis of measurement, "which method is strong at what, and what it cannot reach". The main aim is to avoid mismatched choices, such as forcing structured aggregation like sales totals and rankings through RAG, or forcing free text like payment due dates and special notes into SQL.
 
-## Azure を AI 層のみに絞る理由
+## Why Azure is limited to the AI layer
 
-VM・コンテナ基盤（IaaS/PaaS）は他プロジェクトで実績があるため重複を避け、Document Intelligence・AI Search という Azure の AI 層サービスのみを API 経由で使用する。無料枠（AI Search Free・Document Intelligence F0）で Demo 規模は十分カバーできる。
+There is already a track record with VM and container platforms (IaaS/PaaS) in other projects, so to avoid overlap only Azure's AI layer services, Document Intelligence and AI Search, are used through their APIs. The free tiers (AI Search Free, Document Intelligence F0) are enough for the scale of a demo.
 
-## 検索基盤と embedding を分離する理由
+## Why the search platform and embedding are separated
 
-Azure AI Search はインデックス＋ベクタ検索のインフラであり、embedding を誰が生成するかは問わない設計。検索は Azure AI Search、embedding は Gemini（無料枠でコストゼロ）と分離している。pgvector でも RAG は成立するが、主題が「Azure で実用」である以上 AI Search を採る。
+Azure AI Search is infrastructure for indexing + vector search, designed not to care who generates the embeddings. Search is Azure AI Search and embedding is Gemini (free tier, zero cost), kept separate. RAG also works with pgvector, but since the subject is "practical use on Azure", AI Search is adopted.
 
-## 生成を Gemini 既定・差し替え可能にする理由
+## Why generation defaults to Gemini and is replaceable
 
-Azure OpenAI は恒久無料枠がなくアクセス申請が要る唯一の課金ポイント。Demo の常時公開を維持するため生成は Gemini（無料枠）を既定とし、provider を分離して Azure OpenAI に差し替えられる設計にした。取り込みと検索が Azure に集約されていれば主題は成立し、生成 provider の選択は主題を揺るがさない。
+Azure OpenAI has no permanent free tier and is the only point that is billed and requires an access application. To keep the demo always public, generation defaults to Gemini (free tier), with the provider separated so that it can be replaced with Azure OpenAI. As long as ingestion and search are gathered on Azure, the subject holds, and the choice of generation provider does not shake it.
 
-## 既存の発注 DB を流用せず SQL スキーマを自前で持つ理由
+## Why it has its own SQL schema instead of reusing the existing order DB
 
-当初は姉妹リポ [order-system-migration](https://github.com/yktsnet/order-system-migration) の発注 DB と連携し、同じ取引先・商品で比較する構想だった。調査の結果、その `Orders` テーブルは独立生成された合成データ（400件）で本リポの PDF とは無関係、かつカテゴリ別集計向けのフラットな注文記録であり、本リポが扱う「見積→納品→請求」という3段階の文書ライフサイクルとはデータモデルが別物だと判明した（経緯は [findings.md](findings.md) 参照）。
+The original idea was to link with the order DB of the sister repo [order-system-migration](https://github.com/yktsnet/order-system-migration) and compare with the same partners and items. Investigation showed that its `Orders` table is independently generated synthetic data (400 rows) unrelated to the PDFs of this repo, and a flat order record for aggregation by category, a different data model from the 3-stage document lifecycle of "quotation → delivery → invoice" that this repo handles (for the background, see [findings.md](findings.md)).
 
-既存 DB を流用すると「同一データソースでの公平な比較」が成立しないため連携をやめ、本リポの抽出データ（`src/ingest/extracted/*.json`）に合わせた `documents` / `items` テーブルを自前で用意した。独立サービスは新設せず、既存の「抽出→登録」工程に SQLite へのロードを1本足すだけの規模に収めている。
+Reusing the existing DB would not give "a fair comparison on the same data source", so the link was dropped and `documents` / `items` tables matching the extracted data of this repo (`src/ingest/extracted/*.json`) were prepared here. No independent service was created; it is kept to the scale of adding one load into SQLite to the existing "extract → load" process.
 
-## ルーティングを2値に畳む理由
+## Why routing is folded into two values
 
-ルーティングは当初「SQL / RAG / 両方」の3値を想定していたが、SQL スキーマでカバーできる質問は構造化データの方が常に正確なため、実行パスを一意に決められる。「両方」は分類として残す意味が無く廃止し、`Literal["sql", "rag"]` に整理した。
+Routing originally assumed three values, "SQL / RAG / both", but for questions the SQL schema can cover, structured data is always more accurate, so the execution path can be decided uniquely. There was no point in keeping "both" as a class, so it was abolished and reduced to `Literal["sql", "rag"]`.
 
-## 無回答の理由を LLM に推論させる理由（安全境界）
+## Why the LLM infers the reason for no answer (safety boundary)
 
-「検索結果／SQL実行結果に無いことは答えない」を保証し、RAG は根拠とした文書のファイル名を出典として提示する。SQL 経路は「SELECT のみ許可」（禁止キーワード検査・読み取り専用接続）を被害の境界とする。
+It is guaranteed that "anything not in the search results / SQL execution results is not answered", and RAG presents the file names of the documents it is based on as sources. The SQL path takes "only SELECT is allowed" (prohibited keyword check, read-only connection) as the boundary of damage.
 
-無回答時は固定文言ではなく、何を探して見つからなかったかを LLM に推論させて返す。ただし文書内容やデータ内容そのものは理由生成プロンプトに渡さず、検索条件・スコア・SQL 実行エラー・ルーティング判定理由のみを材料にする（「根拠が無ければ断定しない」原則は維持したまま、理由の言語化のみ LLM に委ねる）。Gemini 呼び出しが失敗した場合は固定文言にフォールバックする。
+When there is no answer, instead of a fixed text, the LLM infers and returns what was searched for and not found. However, the document contents and data contents themselves are not passed to the reason generation prompt; only the search conditions, scores, SQL execution errors and routing reasons are the material (keeping the principle "do not assert without grounds" and leaving only putting the reason into words to the LLM). If the Gemini call fails, it falls back to a fixed text.
 
-また、上位候補が僅差で1件に絞り込めない曖昧な質問については、断定回答を避け「候補が複数あり区別できない」旨を答えるよう生成プロンプトに指示している。「曖昧な質問」と「データに無い質問」は症状の出るレイヤーが違うだけで、本質的には同じ「どこまで自信を持って答えるか」というポリシーの話であり、新しい分類レイヤーや聞き返し UI は作らず、各経路（RAG・SQL）が自己完結のガードとして持つ設計にした。
+Also, for ambiguous questions where the top candidates are so close that they cannot be narrowed to one, the generation prompt instructs it to avoid an assertive answer and answer that "there are several candidates that cannot be told apart". "An ambiguous question" and "a question not in the data" differ only in the layer where the symptom appears; in essence both are about the same policy of "how confidently to answer". So no new classification layer or ask-back UI was made, and each path (RAG, SQL) holds it as a self-contained guard.
 
-## 見送ったもの
+## What was passed over
 
-- **Human-in-the-loop**（`interrupt` によるフロー中断→人間判断→再開）。チャットボットは即応が価値であり、途中で止めて承認を求める体験は不自然。HITL はバックグラウンドエージェント（長時間タスク、外部システムへの書き込み）向けのパターンであり、検索チャットボットには合わない
-- **SQL 生成の自己修正ループ**（`execute_sql` が 0 件・エラーの場合に `generate_sql` へフィードバックして再生成させる循環エッジ）。LangGraph の循環グラフが素直に効く領域だが、リトライ上限の制御が要りデモの複雑度が上がる割に、今のデータ規模（30件）では効果が測定しにくいと判断
-- **SQL 生成前の事前グラウンディングノード**（`MIN/MAX(invoice_date)` 等の統計を先に取得してプロンプトに含める独立ノード）。範囲外の日付質問での誤った SQL 生成を減らせる可能性はあるが、まず「答えられるようにする」より「なぜ答えられないかを正確に説明する」ことを優先し、未着手のまま保留
-- **取引跨ぎ比較の解消**（GraphRAGによる文書間関係の保持、またはRAG検索結果のinvoice_idでSQLを引くようなマルチホップ・エージェント的構成）。取引ID自体をスキーマに追加する方が素直な解決だが、それをしない前提でも上記のアプローチは原理上可能。ただし今のデータ規模・質問パターン数ではグラフ構築やマルチステップ推論のオーバーヘッドに見合う効果測定が難しく、見送った
+- **Human-in-the-loop** (interrupting the flow with `interrupt` → human judgment → resuming). The value of a chatbot is an immediate response, and stopping midway to ask for approval is an unnatural experience. HITL is a pattern for background agents (long-running tasks, writing to external systems) and does not suit a search chatbot
+- **A self-correction loop for SQL generation** (a cyclic edge that feeds back to `generate_sql` to regenerate when `execute_sql` gives 0 rows or an error). This is an area where LangGraph's cyclic graphs work straightforwardly, but it was judged that it needs control of the retry limit and raises the complexity of the demo, while its effect is hard to measure at the current data scale (30 documents)
+- **A prior grounding node before SQL generation** (an independent node that first gets statistics such as `MIN/MAX(invoice_date)` and includes them in the prompt). It might reduce wrong SQL generation for questions with out-of-range dates, but "accurately explaining why it cannot answer" was given priority over "making it able to answer", and it is on hold, not started
+- **Resolving comparisons across transactions** (holding the relationships between documents with GraphRAG, or a multi-hop, agent-like composition that queries SQL with the invoice_id of the RAG search results). Adding the transaction ID itself to the schema is the more straightforward solution, but even without doing so the above approaches are possible in principle. However, at the current data scale and number of question patterns, it is hard to measure an effect worth the overhead of building a graph or multi-step reasoning, so it was passed over
