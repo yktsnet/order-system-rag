@@ -1,44 +1,44 @@
-# Design Decisions
+# Design decisions
 
-The full text of the design decisions of order-system-rag. Each decision records not only "what was chosen" but also "what was discarded and why". For just the main points, see [Design Decisions in the README](../README.md#design-decisions).
+The full text of the design decisions behind order-system-rag. Each decision records both what was chosen and what was rejected and why. For the main points only, see [Design decisions in the README](../README.md#design-decisions).
 
 ## Why RAG and Text-to-SQL are compared in the same domain
 
-Ordering work produces both clean structured data, entered through forms and validated, and the unstructured text of the document PDFs that arrive from business partners. Applying both methods to the same domain and the same questions shows, on the basis of measurement, "which method is strong at what, and what it cannot reach". The main aim is to avoid mismatched choices, such as forcing structured aggregation like sales totals and rankings through RAG, or forcing free text like payment due dates and special notes into SQL.
+Ordering work produces both clean structured data, entered through forms and validated, and unstructured text in the document PDFs that arrive from business partners. Putting the same questions from the same domain to both methods shows, with measurements, what each method is good at and what it can't reach. The main aim is to avoid choosing the wrong one, such as forcing structured aggregation like sales totals and rankings through RAG, or forcing free text like payment due dates and special notes into SQL.
 
 ## Why Azure is limited to the AI layer
 
-There is already a track record with VM and container platforms (IaaS/PaaS) in other projects, so to avoid overlap only Azure's AI layer services, Document Intelligence and AI Search, are used through their APIs. The free tiers (AI Search Free, Document Intelligence F0) are enough for the scale of a demo.
+Other projects already demonstrate experience with VM and container platforms (IaaS/PaaS). To avoid overlap, this one uses only Azure's AI layer services, Document Intelligence and AI Search, through their APIs. The free tiers (AI Search Free and Document Intelligence F0) are enough for a demo of this size.
 
 ## Why the search platform and embedding are separated
 
-Azure AI Search is infrastructure for indexing + vector search, designed not to care who generates the embeddings. Search is Azure AI Search and embedding is Gemini (free tier, zero cost), kept separate. RAG also works with pgvector, but since the subject is "practical use on Azure", AI Search is adopted.
+Azure AI Search is infrastructure for indexing and vector search, and by design it doesn't care who generates the embeddings. Search runs on Azure AI Search and embedding on Gemini (free tier, zero cost). RAG would also work with pgvector, but the subject is practical use on Azure, so the project uses AI Search.
 
 ## Why generation defaults to Gemini and is replaceable
 
-Azure OpenAI has no permanent free tier and is the only point that is billed and requires an access application. To keep the demo always public, generation defaults to Gemini (free tier), with the provider separated so that it can be replaced with Azure OpenAI. As long as ingestion and search are gathered on Azure, the subject holds, and the choice of generation provider does not shake it.
+Azure OpenAI has no permanent free tier. It is the only component that would be billed and that requires applying for access. To keep the demo publicly available at all times, generation defaults to Gemini (free tier), with the provider separated so it can be swapped for Azure OpenAI. The subject holds as long as ingestion and search are on Azure, and the choice of generation provider doesn't undermine it.
 
 ## Why it has its own SQL schema instead of reusing the existing order DB
 
-The original idea was to link with the order DB of the sister repo [order-system-migration](https://github.com/yktsnet/order-system-migration) and compare with the same partners and items. Investigation showed that its `Orders` table is independently generated synthetic data (400 rows) unrelated to the PDFs of this repo, and a flat order record for aggregation by category, a different data model from the 3-stage document lifecycle of "quotation → delivery → invoice" that this repo handles (for the background, see [findings.md](findings.md)).
+The original plan was to link with the order DB of the sister repo [order-system-migration](https://github.com/yktsnet/order-system-migration) and compare using the same business partners and items. Investigation showed that its `Orders` table is independently generated synthetic data (400 rows), unrelated to the PDFs in this repo. It also holds flat order records meant for aggregation by category, a different data model from the three-stage document lifecycle this repo handles, "quotation → delivery → invoice" (see [findings.md](findings.md) for the background).
 
-Reusing the existing DB would not give "a fair comparison on the same data source", so the link was dropped and `documents` / `items` tables matching the extracted data of this repo (`src/ingest/extracted/*.json`) were prepared here. No independent service was created; it is kept to the scale of adding one load into SQLite to the existing "extract → load" process.
+Reusing the existing DB would not give a fair comparison on the same data source, so we dropped the link and built our own `documents` / `items` tables to match this repo's extracted data (`src/ingest/extracted/*.json`). There is no separate service: the only addition is one load into SQLite in the existing "extract → load" process.
 
 ## Why routing is folded into two values
 
-Routing originally assumed three values, "SQL / RAG / both", but for questions the SQL schema can cover, structured data is always more accurate, so the execution path can be decided uniquely. There was no point in keeping "both" as a class, so it was abolished and reduced to `Literal["sql", "rag"]`.
+Routing was originally meant to have three values, "SQL / RAG / both". For questions the SQL schema covers, however, structured data is always more accurate, so there is only one right execution path. Keeping "both" as a class served no purpose, so we removed it and narrowed the type to `Literal["sql", "rag"]`.
 
 ## Why the LLM infers the reason for no answer (safety boundary)
 
-It is guaranteed that "anything not in the search results / SQL execution results is not answered", and RAG presents the file names of the documents it is based on as sources. The SQL path takes "only SELECT is allowed" (prohibited keyword check, read-only connection) as the boundary of damage.
+The system guarantees that it doesn't answer anything that isn't in the search results or SQL execution results, and RAG cites the file names of the documents it relied on. On the SQL path, the limit on possible damage is "only SELECT is allowed" (a prohibited keyword check and a read-only connection).
 
-When there is no answer, instead of a fixed text, the LLM infers and returns what was searched for and not found. However, the document contents and data contents themselves are not passed to the reason generation prompt; only the search conditions, scores, SQL execution errors and routing reasons are the material (keeping the principle "do not assert without grounds" and leaving only putting the reason into words to the LLM). If the Gemini call fails, it falls back to a fixed text.
+When there is no answer, the LLM infers what was searched for and not found, and returns that instead of a fixed text. The reason generation prompt never receives the contents of documents or data. Its only inputs are the search conditions, scores, SQL execution errors, and the routing reason. This keeps the rule "don't assert without evidence" and delegates only the wording of the reason to the LLM. If the Gemini call fails, the system falls back to a fixed text.
 
-Also, for ambiguous questions where the top candidates are so close that they cannot be narrowed to one, the generation prompt instructs it to avoid an assertive answer and answer that "there are several candidates that cannot be told apart". "An ambiguous question" and "a question not in the data" differ only in the layer where the symptom appears; in essence both are about the same policy of "how confidently to answer". So no new classification layer or ask-back UI was made, and each path (RAG, SQL) holds it as a self-contained guard.
+For ambiguous questions, where the top candidates are too close to narrow down to one, the generation prompt tells the model not to give a definitive answer but to say that there are several candidates it can't tell apart. An ambiguous question and a question whose answer isn't in the data differ only in the layer where the symptom shows up. Both come down to the same policy: how confidently to answer. So we added no new classification layer or follow-up-question UI, and each path (RAG and SQL) has its own self-contained guard.
 
-## What was passed over
+## What we left out
 
-- **Human-in-the-loop** (interrupting the flow with `interrupt` → human judgment → resuming). The value of a chatbot is an immediate response, and stopping midway to ask for approval is an unnatural experience. HITL is a pattern for background agents (long-running tasks, writing to external systems) and does not suit a search chatbot
-- **A self-correction loop for SQL generation** (a cyclic edge that feeds back to `generate_sql` to regenerate when `execute_sql` gives 0 rows or an error). This is an area where LangGraph's cyclic graphs work straightforwardly, but it was judged that it needs control of the retry limit and raises the complexity of the demo, while its effect is hard to measure at the current data scale (30 documents)
-- **A prior grounding node before SQL generation** (an independent node that first gets statistics such as `MIN/MAX(invoice_date)` and includes them in the prompt). It might reduce wrong SQL generation for questions with out-of-range dates, but "accurately explaining why it cannot answer" was given priority over "making it able to answer", and it is on hold, not started
-- **Resolving comparisons across transactions** (holding the relationships between documents with GraphRAG, or a multi-hop, agent-like composition that queries SQL with the invoice_id of the RAG search results). Adding the transaction ID itself to the schema is the more straightforward solution, but even without doing so the above approaches are possible in principle. However, at the current data scale and number of question patterns, it is hard to measure an effect worth the overhead of building a graph or multi-step reasoning, so it was passed over
+- **Human-in-the-loop** (pausing the flow with `interrupt`, getting a human decision, then resuming). A chatbot is valuable because it responds immediately, and stopping midway to ask for approval feels unnatural. HITL suits background agents (long-running tasks, writes to external systems), not a search chatbot
+- **A self-correction loop for SQL generation** (a cyclic edge that sends feedback to `generate_sql` to regenerate when `execute_sql` returns 0 rows or an error). LangGraph's cyclic graphs handle this well, but it needs a retry limit and makes the demo more complex, and we judged its effect hard to measure at the current data size (30 documents)
+- **A grounding node before SQL generation** (a separate node that first fetches statistics such as `MIN/MAX(invoice_date)` and puts them in the prompt). It might reduce wrong SQL for questions about out-of-range dates, but explaining accurately why a question can't be answered comes before making it answerable. On hold, not started
+- **Supporting comparisons across transactions** (holding relationships between documents with GraphRAG, or a multi-hop, agent-like setup that queries SQL with the invoice_id from the RAG search results). Adding a transaction ID to the schema is the more straightforward fix, but these approaches would work in principle even without it. At the current data size and number of question patterns, though, it is hard to measure a benefit worth the overhead of building a graph or multi-step reasoning, so we passed

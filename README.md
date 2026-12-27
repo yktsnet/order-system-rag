@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/yktsnet/order-system-rag/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yktsnet/order-system-rag/actions/workflows/ci.yml)
 
-A demo that uses trade document PDFs from the procurement domain (quotations, invoices, delivery notes) to show side-by-side how RAG and Text-to-SQL answer the same question differently — demonstrating the design decision of "choosing the right tool based on the nature of the question."
+A demo that uses business partners' document PDFs from the ordering domain (quotations, invoices, delivery notes) to compare side by side how RAG and Text-to-SQL answer the same question. It demonstrates the design decision to choose the tool based on the nature of the question.
 
 
 ## Screenshots
@@ -14,13 +14,13 @@ A demo that uses trade document PDFs from the procurement domain (quotations, in
 | Document management | Data search |
 |---|---|
 | ![Document management screen](docs/screenshots/order-rag03.png) | ![Data search screen](docs/screenshots/order-rag02.png) |
-| Filters the 30 quotations, invoices, and delivery notes by type. The drag-and-drop upload area conveys the workflow of documents arriving continuously | Takes a question about the documents and shows the RAG (document search) and Text-to-SQL (aggregation) answers side by side |
+| Filter the 30 quotations, invoices, and delivery notes by type. The drag-and-drop upload area shows a workflow where documents keep arriving | Ask a question about the documents and compare the answers from RAG (document search) and Text-to-SQL (aggregation) side by side |
 
 ![Usage guide screen](docs/screenshots/order-rag01.png)
 
-The usage guide pairs each question with what one method does well and what the other structurally cannot do. For "What is the total order amount for Tokyo Shoji?", vector search only retrieves the top few documents and cannot aggregate over everything, while Text-to-SQL answers exhaustively with `SUM`.
+The usage guide shows, for the same question, which method handles it well and which structurally can't answer it. For "What is the total order amount for Tokyo Shoji?", vector search retrieves only the top few documents, so it isn't suited to totaling all records, while Text-to-SQL covers every record with `SUM`. The guide makes this selection criterion visible.
 
-## Quick Start
+## Quick start
 
 ### Prerequisites
 
@@ -39,19 +39,19 @@ App: http://localhost:8094
 
 ## Overview
 
-With 30 document PDFs as the source data, the Demo UI lets you compare a RAG answer and a Text-to-SQL answer side by side for a single question.
+The demo UI uses 30 document PDFs as source data and shows the RAG and Text-to-SQL answers to one question side by side.
 
 | Tab | Content |
 |---|---|
-| Document Management | A list of 30 quotation, invoice, and delivery-note PDFs received from vendors, with a JSON preview. A drag-and-drop upload area illustrates the "continuously arriving documents" business flow. |
-| Data Search | Question → two-column comparison of Text-to-SQL and RAG. The routing node classifies the question type and shows a recommended-method badge with its reasoning. Each answer includes step-level logs. |
-| How It Works | Illustrated explanation of the structural differences between Text-to-SQL and RAG, with a question-pattern breakdown of strengths and weaknesses. |
+| Document Management | A list of 30 quotation, invoice, and delivery-note PDFs received from business partners, with a JSON preview. A drag-and-drop upload area illustrates a business flow where documents keep arriving. |
+| Data Search | Question → two-column comparison of Text-to-SQL and RAG. The routing node judges the nature of the question and shows a recommendation badge with the reason. Each answer comes with step logs. |
+| Usage Guide | Diagrams of the structural differences between Text-to-SQL and RAG, and their strengths and weaknesses by question pattern. |
 
-By making the Document Management tab the main view, the context that "these 30 PDFs are the source data" carries naturally into the Data Search tab.
+Because Document Management is the main view, the context that "these 30 PDFs are the source data" carries over naturally to the Data Search tab.
 
 ## Architecture
 
-**Ingestion (build time)**: The same JSON extracted from the document PDFs is loaded into both Azure AI Search for vector search and SQLite for structured search. Because RAG and Text-to-SQL reference the same source, the method comparison is fair.
+**Ingestion (build time)**: The same JSON extracted from the document PDFs is loaded into both Azure AI Search for vector search and SQLite for structured search. RAG and Text-to-SQL read the same source, so the comparison is fair.
 
 ```mermaid
 flowchart LR
@@ -80,67 +80,67 @@ flowchart TD
     refuse --> END
 ```
 
-The graph has two types of branching via `conditional_edges`:
-- **LLM branching (routing)**: Classifies the question into `sql` or `rag` and switches the execution path accordingly. Because SQL-schema-covered questions are always more accurate with structured data, a "both" classification was intentionally omitted.
-- **Deterministic branching (relevance check)**: Compares search scores against a threshold (0.70) and, when evidence is insufficient, routes deterministically to `refused: true` without calling the generation LLM (cost control + hallucination prevention).
+One graph has two kinds of branching through `conditional_edges`:
+- **LLM branching (routing)**: Classifies the question as `sql` or `rag` and switches the execution path itself. For questions the SQL schema covers, structured data is always more accurate, so there is no "both" class.
+- **Deterministic branching (relevance check)**: Compares the search score with a threshold (0.70). When the evidence is insufficient, it branches deterministically to `refused: true` without calling the generation LLM (to limit cost and prevent hallucination).
 
-The two-column comparison in the Data Search tab uses a separate `force_route` parameter to run both RAG and SQL paths regardless of the automatic routing result.
+Separately from this automatic routing, the two-column comparison in the Data Search tab uses the `force_route` parameter to run both the RAG and SQL paths.
 
-## Capability Comparison
+## Capability comparison
 
-Results after connecting the same data source to both methods and testing with actual questions.
+We connected both methods to the same data source and asked them real questions.
 
-| Example Question | Text-to-SQL | RAG |
+| Example question | Text-to-SQL | RAG |
 |---|---|---|
-| What is Tokyo Shoji's total order amount? | ✅ Aggregated with `SELECT SUM(...)` | ⚠️ Shows amounts from individual documents but cannot aggregate all records |
-| What is the payment due date on Tokyo Shoji's invoice? | ⚠️ No payment-due column in schema; cannot generate SQL | ✅ Extracted from the document PDF text |
-| Which invoice has the highest amount? | ✅ `ORDER BY invoice_total DESC LIMIT 1` | ⚠️ Can suggest top candidates but cannot guarantee a full-dataset comparison |
-| Are there any transactions where the quotation and invoice amounts differ? | ❌ No transaction ID linking quotes and invoices in the schema; SQL generation fails | ❌ Document-level search cannot compare across transactions |
+| What is Tokyo Shoji's total order amount? | ✅ Aggregated with `SELECT SUM(...)` | ⚠️ Shows amounts from individual documents but can't total all records |
+| What is the payment due date on Tokyo Shoji's invoice? | ⚠️ The schema has no payment due date column, so no SQL can be generated | ✅ Extracted from the document PDF text |
+| Which invoice has the highest amount? | ✅ `ORDER BY invoice_total DESC LIMIT 1` | ⚠️ Can suggest top candidates but can't guarantee that all records were compared |
+| Are there any transactions where the quotation and invoice amounts differ? | ❌ The schema has no transaction ID linking quotations and invoices, so SQL generation fails | ❌ Search works on single documents, so it can't compare across transactions |
 | What is next year's revenue forecast? | ❌ | ❌ → Both methods decline to answer |
 
-Cross-transaction comparisons such as "difference between quotation and invoice" are fundamentally unanswerable by either method. This is not an implementation flaw but a data-model constraint: the `documents` table has no transaction ID linking quotations, deliveries, and invoices. When an answer cannot be given, the LLM infers and explains the specific reason (see [Design Decisions](#design-decisions)).
+Neither method can, in principle, answer a cross-transaction comparison such as the difference between a quotation and an invoice. The limit is in the data model, not a flaw in the implementation: the `documents` table has no transaction ID linking quotations, deliveries, and invoices. When there is no answer, the LLM infers the reason and explains it specifically (see [Design decisions](#design-decisions)).
 
-The baseline measurements that preceded this comparison (foundation defects found by measurement and their fixes) are recorded in [docs/findings.md](docs/findings.md) (Japanese).
+[docs/findings.md](docs/findings.md) records the baseline measurement that preceded this comparison: the defects it found in the foundation and how they were fixed.
 
-## Tech Stack
+## Tech stack
 
 | Layer | Technology | Rationale |
 |---|---|---|
-| Document Understanding | Azure AI Document Intelligence (prebuilt-invoice) | Structured-extraction accuracy and confidence scores are at the core of the requirements. A dedicated service is more reliable than a general-purpose multimodal LLM. |
-| Vector Search | Azure AI Search (HNSW, 3072 dims) | Consolidates the entire RAG backbone into Azure to replicate enterprise Azure RAG. The embedding provider is free to choose by design. |
-| Structured Search | SQLite (`documents` / `items` tables) | Directly tables the extracted document data. At this scale, adding a load target to the existing extract→load pipeline is lightweight enough that a separate service was unnecessary. |
-| Embedding | Gemini `gemini-embedding-001` | Free tier (1,500 req/min) keeps the public demo at zero cost. |
-| LLM (routing, SQL generation, generation) | Gemini (swappable to Azure OpenAI) | The permanent free tier keeps hosting cost at zero. Designed so Azure OpenAI can be swapped in for enterprise requirements. |
-| Orchestration | LangGraph StateGraph | Implements both LLM branching and deterministic branching patterns in a single graph via `conditional_edges`, splitting SQL and RAG paths. |
-| API | FastAPI + Uvicorn | Serves both the API and React static files from a single container, simplifying port management. |
+| Document understanding | Azure AI Document Intelligence (prebuilt-invoice) | Accurate structured extraction and confidence scores are the core requirements. A dedicated service is more reliable here than a general-purpose multimodal LLM. |
+| Vector search | Azure AI Search (HNSW, 3072 dims) | Keeps the whole RAG backbone on Azure to reproduce enterprise Azure RAG. By design, AI Search accepts embeddings from any source. |
+| Structured search | SQLite (`documents` / `items` tables) | Stores the extracted document data directly as tables. At this scale, adding one load target to the existing extract→load step is enough, so we chose this lightweight option over a separate service. |
+| Embedding | Gemini `gemini-embedding-001` | The free tier (1,500 req/min) keeps the public demo at zero cost. |
+| LLM (routing, SQL generation, generation) | Gemini (swappable to Azure OpenAI) | A permanent free tier keeps the cost of running it publicly at zero. Azure OpenAI can be swapped in for enterprise requirements. |
+| Orchestration | LangGraph StateGraph | `conditional_edges` implements both LLM branching and deterministic branching in one graph and separates the SQL and RAG paths. |
+| API | FastAPI + Uvicorn | One container serves both the API and the React static files, which simplifies port management. |
 | Demo UI | React + TypeScript + Vite + shadcn/ui (Catppuccin Latte + Teal accent) | — |
-| Dependency Management | Nix (disposable nix-shell environments) | Language environments can be switched without `pip install`. Production uses Docker; development uses nix-shell — environments are isolated. |
+| Dependency management | Nix (disposable nix-shell environments) | Switches language environments without `pip install`. Production runs on Docker and development in nix-shell, so the environments stay separate. |
 
-## Design Decisions
+## Design decisions
 
-Key points only. The full text of each decision (what was rejected and why) is in [docs/design-decisions.md](docs/design-decisions.md) (Japanese).
+Only the main points are listed here. [docs/design-decisions.md](docs/design-decisions.md) has each decision in full, including what was rejected and why.
 
-- **Compare RAG and Text-to-SQL on the same domain**: Provides empirical grounds to avoid selection mismatches, such as forcing structured aggregation through RAG or SQL-ifying free-text fields.
-- **Azure for the AI layer only, Gemini as the generation default**: Document Intelligence and AI Search are used via their APIs, while embedding and generation run on Gemini's free tier to keep the demo at zero cost (swappable to Azure OpenAI by design).
-- **A purpose-built SQL schema**: The existing procurement DB was synthetic data with no shared source, so it was not reused; new `documents` / `items` tables were built to match this repo's extracted JSON.
-- **Two-value routing**: Questions covered by the SQL schema are always more accurate with structured data, so the "both" classification was removed.
-- **The LLM infers refusal reasons**: The "no assertion without evidence" principle is guaranteed deterministically, and only the verbalization of the reason is delegated to the LLM.
+- **Compare RAG and Text-to-SQL in the same domain**: Measurements help avoid choosing the wrong one, such as forcing structured aggregation through RAG or forcing free text into SQL.
+- **Azure for the AI layer only, Gemini as the generation default**: Document Intelligence and AI Search are used through their APIs, while embedding and generation run on Gemini's free tier to keep the demo at zero cost (swappable to Azure OpenAI by design).
+- **Its own SQL schema**: The existing order DB holds synthetic data from a different source, so it wasn't reused. New `documents` / `items` tables match this repo's extracted JSON.
+- **Two-value routing**: For questions SQL covers, structured data is always more accurate, so the "both" class was removed.
+- **The LLM infers the reason for no answer**: The rule "don't answer without evidence" is guaranteed deterministically, and only the wording of the reason is delegated to the LLM.
 
 ## Scope
 
 ### Focus
 
-- Evidence-backed RAG search over document PDFs (unstructured data) and Text-to-SQL comparison against the same data source
+- Grounded RAG search over document PDFs (unstructured data), compared with Text-to-SQL on the same data source
 - Practical use of Azure AI Document Intelligence and AI Search
-- Branching patterns via LangGraph `conditional_edges` (LLM routing branch + deterministic relevance branch)
-- No-answer policy (no evidence → LLM infers reason and returns `refused: true`) and citation presentation
+- Branching patterns with LangGraph `conditional_edges` (LLM routing branch + deterministic relevance branch)
+- No-answer policy (no evidence → the LLM infers the reason and returns `refused: true`) and source citations
 
-### Out-of-Scope
+### Out of scope
 
 - Full authentication and authorization implementation
-- Large-scale operation (index tuning, sharding, etc.)
-- General-purpose OSS library use (this is a Demo / portfolio project)
-- Cross-transaction comparison (e.g., quotation-to-invoice discrepancies): a data-model constraint where no transaction ID exists in `documents`, making such queries fundamentally unanswerable by either RAG or SQL
+- Large-scale operation (such as index tuning and sharding)
+- General-purpose use as an OSS library (this is a demo and portfolio project)
+- Comparisons across transactions (such as differences between quotation and invoice): `documents` has no transaction ID, a data-model limit that neither RAG nor SQL can overcome in principle
 
 ## Deploy
 
@@ -154,8 +154,8 @@ Port `8094` (host) → port `8002` inside the container (FastAPI + React static 
 
 ## Development
 
-See [docs/development.md](docs/development.md) (Japanese) for environment variables, sample PDF generation, index building, running the API, tests, and lint. Dependencies are managed with disposable nix-shell environments; `pip install` is not used.
+See [docs/development.md](docs/development.md) for environment variables, sample PDF generation, index building, running the API, tests, and lint. Dependencies are managed in disposable nix-shell environments, without `pip install`.
 
 ## How this was built
 
-Development follows an issue-driven workflow that separates design (interactive AI), implementation (autonomous AI), and verification (human merge). An AI agent implements each change starting from an issue file, and dangerous operations are blocked by configuration rather than by convention. The workflow lives in [sdlc-kit](https://github.com/yktsnet/sdlc-kit), and the hooks and settings that stop dangerous operations in [dotfiles-public](https://github.com/yktsnet/dotfiles-public); the process itself is visible in this repository's issues and PRs.
+Development follows an issue-driven workflow that separates design (interactive AI), implementation (autonomous AI), and verification (a human merges). An AI agent implements each change starting from an issue file, and dangerous operations are blocked by configuration rather than by convention. The workflow lives in [sdlc-kit](https://github.com/yktsnet/sdlc-kit), and the hooks and settings that stop dangerous operations in [dotfiles-public](https://github.com/yktsnet/dotfiles-public); the process itself is visible in this repository's issues and PRs.

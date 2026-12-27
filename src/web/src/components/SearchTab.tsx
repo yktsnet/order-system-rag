@@ -203,7 +203,7 @@ export default function SearchTab() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
 
-  // Scroll automatically when the conversation grows
+  // Auto-scroll when a turn is added
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [turns])
@@ -229,14 +229,14 @@ export default function SearchTab() {
 
     setTurns((prev) => [...prev, newTurn])
 
-    // Release isSubmitting once both RAG and SQL are complete
+    // Clear isSubmitting once both the RAG and SQL calls finish
     let pending = 2
     const checkDone = () => {
       pending -= 1
       if (pending === 0) setIsSubmitting(false)
     }
 
-    // Call /rag forcing the RAG path (the routing badge is also taken from here)
+    // /rag call that forces the RAG path (also the source of the routing badge)
     fetch(`${RAG_API_BASE}/rag`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -266,7 +266,7 @@ export default function SearchTab() {
       })
       .finally(checkDone)
 
-    // Call /rag forcing the SQL path
+    // /rag call that forces the SQL path
     fetch(`${RAG_API_BASE}/rag`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -371,7 +371,7 @@ export default function SearchTab() {
           <div className="space-y-8">
             {turns.map((turn) => (
               <div key={turn.id} className="space-y-4 animate-in fade-in duration-300">
-                {/* Speech bubble of the user's question */}
+                {/* The user's question bubble */}
                 <div className="flex justify-end">
                   <div className="flex gap-2 max-w-[80%] items-end">
                     <div className="bg-primary text-primary-foreground rounded-2xl rounded-tr-none px-4 py-2.5 shadow-sm text-sm font-medium leading-relaxed whitespace-pre-wrap">
@@ -493,7 +493,7 @@ export default function SearchTab() {
       {/* Bottom input bar area */}
       <div className="p-4 border-t border-border bg-card/90 backdrop-blur-md">
         {turns.length > 0 ? (
-          // This is a one-question comparison demo, so ask again after clearing instead of continuing the conversation
+          // This comparison demo answers one question at a time, so clear and ask again instead of continuing
           <div className="max-w-3xl mx-auto flex items-center justify-center gap-2 py-1.5 text-xs text-muted-foreground">
             <span>この Demo は1問ごとに独立して回答します。続けて質問するには</span>
             <Button

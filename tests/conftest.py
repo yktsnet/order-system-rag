@@ -1,8 +1,8 @@
 """Shared pytest settings.
 
-src/generate/rag.py and src/ingest/extract.py require environment variables
-(AZURE_SEARCH_SERVICE_ENDPOINT etc.) at module load, so dummy values are set before the tests run.
-The project root is also added to sys.path so that src/ can be imported from tests/.
+src/generate/rag.py and src/ingest/extract.py require environment variables (such as
+AZURE_SEARCH_SERVICE_ENDPOINT) at module load, so this sets dummy values before the tests run.
+It also adds the project root to sys.path so that tests/ can import src/.
 """
 
 import os

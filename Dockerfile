@@ -17,7 +17,7 @@ COPY src/ ./src/
 
 RUN python3 src/search/sqlite_load.py
 
-# Place the Vite build output in the static file directory
+# Copy the Vite build output into the static file directory
 COPY --from=frontend /app/dist ./src/web/dist
 
 EXPOSE 8002

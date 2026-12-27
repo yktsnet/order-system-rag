@@ -1,39 +1,39 @@
 # Findings
 
-A record of the baseline measurement. In the course of self-assessing "how far can RAG be said to have been used technically", the baseline Retrieval was measured by hand before adding extra features such as hybrid search or evaluation metrics. The expected weakness (vector search confusing similar documents) hardly occurred, and an unexpected kind of problem was found instead. This record became the basis for proceeding with the priority "measuring showed defects in the foundation, and fixing them improved it" over "raising accuracy by adding advanced techniques".
+A record of the baseline measurement. While assessing how far this project could claim to have used RAG in a technical sense, we tested the baseline retrieval by hand before adding features such as hybrid search or evaluation metrics. The weakness we expected (vector search confusing similar documents) hardly occurred. Instead, we found a kind of problem we hadn't expected. This record is why we prioritized "measuring revealed defects in the foundation, and fixing them improved results" over "adding advanced techniques to raise accuracy".
 
-All of the problems have been fixed. The [Capability Comparison](../README.md#capability-comparison) in the README was carried out after these fixes.
+All of these problems have been addressed. The [capability comparison](../README.md#capability-comparison) in the README was run after the fixes.
 
-## 1. doc_type does not represent reality (fixed, Issue 11)
+## 1. doc_type doesn't reflect the actual document type (fixed, Issue 11)
 
-**What was seen**: `doc_type` in the search results was always `"invoice"`, even for a delivery note such as `delivery_09.pdf`.
+**What we saw**: `doc_type` in the search results was always `"invoice"`, even for a delivery note such as `delivery_09.pdf`.
 
-**Cause**: `doc.doc_type` in `src/ingest/extract.py` is a fixed label returned by the `prebuilt-invoice` model of Azure Document Intelligence, not a value that actually classifies quotations / delivery notes / invoices.
+**Cause**: `doc.doc_type` in `src/ingest/extract.py` is a fixed label returned by the `prebuilt-invoice` model of Azure Document Intelligence. It does not classify documents as quotations, delivery notes, or invoices.
 
-**What was learned**: the initial expectation that "the metadata filter is weak because it is not connected" was insufficient. It turned out that even if connected it would not work as things were (filtering by `doc_type` hits everything), a problem in the foundation to be fixed first. It was fixed by reclassifying from the file name prefix.
+**What we learned**: our first guess, "the metadata filter is weak because it isn't connected", was incomplete. Connected as things stood, it wouldn't have worked (filtering by `doc_type` matches everything), so this was a problem in the foundation to fix first. We fixed it by reclassifying documents from the file name prefix.
 
-## 2. The metadata filter is not connected (fixed, Issue 12)
+## 2. The metadata filter isn't connected (fixed, Issue 12)
 
-**What was seen**: `_search()` in `src/generate/rag.py` did only vector search, and used none of the `filter`-capable fields already defined in the index (date, partner name).
+**What we saw**: `_search()` in `src/generate/rag.py` did only vector search and used none of the filterable fields already defined in the index (date, business partner name).
 
-**Measurement**: asking 「2026年6月8日に納品した内容を教えて」 (tell me what was delivered on June 8, 2026) with a date that exists put the correct answer at rank1, but the score difference from rank2 was almost zero (0.7927 vs 0.792). The date, a decisive clue, had almost no effect in vector search.
+**Measurement**: we asked 「2026年6月8日に納品した内容を教えて」 ("Tell me what was delivered on June 8, 2026"), using a date that exists. The correct document came in at rank 1, but its score was almost the same as rank 2's (0.7927 vs. 0.792). The date, a decisive clue, had almost no effect on vector search.
 
-**What was learned**: unlike `doc_type`, `invoice_date` and the like hold correct values, so connecting the filter improves things reliably and measurably. It is more cost-effective than hybrid search. Solved by connecting the filter to `_search()`.
+**What we learned**: unlike `doc_type`, fields such as `invoice_date` hold correct values, so connecting a filter is a sure, measurable improvement. It is more cost-effective than hybrid search. Connecting the filter to `_search()` solved the problem.
 
-## 3. Several documents are mixed in the answer to an ambiguous question (handled, Issue 16)
+## 3. Answers to ambiguous questions mix several documents (handled, Issue 16)
 
-**What was seen**: for a question without an entity (company name, date), such as 「届いた荷物の中身は?」 (what is in the package that arrived?), it returns an answer mixing all of the top 5, whose scores are close.
+**What we saw**: for a question that names no entity (company or date), such as 「届いた荷物の中身は?」 ("What's in the package that arrived?"), the answer mixed all of the top 5 results, whose scores were close.
 
-**What was learned**: the cause is not the closeness of the scores but that the question has no clue. However, no new classification layer or ask-back UI is needed; it is about the generation-side policy of "how confidently to answer", the same as the existing no-answer policy (refuse by `RELEVANCE_THRESHOLD`). Handled by adding to the generation prompt the instruction "if several candidates cannot be told apart, answer to that effect".
+**What we learned**: the cause is not that the scores are close but that the question gives no clue. It doesn't call for a new classification layer or a follow-up-question UI. It is a matter of generation policy, how confidently to answer, just like the existing no-answer policy (refusal based on `RELEVANCE_THRESHOLD`). We handled it by adding an instruction to the generation prompt: if several candidates can't be told apart, say so.
 
-## 4. Routing only classifies and does not branch (fixed, Issue 14)
+## 4. Routing classifies but doesn't branch (fixed, Issue 14)
 
-**What was seen**: the `route_query` node classified questions into `sql`/`rag`/`both`, but the graph after it always went through only the RAG path, `embed_query → search_docs`, regardless of the classification.
+**What we saw**: the `route_query` node classified questions as `sql`/`rag`/`both`, but the rest of the graph always took the RAG path, `embed_query → search_docs`, whatever the classification.
 
-**What was learned**: to the question "isn't the design of combining the two kinds a good model?", the assessment was that the design idea is right but the implementation does not embody it. The classification logic itself (LLM structured output) was kept, and the missing branch wiring was added with `add_conditional_edges`. The classification was also reduced to two values (see [design-decisions.md](design-decisions.md)).
+**What we learned**: asked whether a design that combines the two approaches is a good model, the verdict was that the idea is right but the implementation didn't embody it. We kept the classification logic itself (LLM structured output) and wired up the missing branches with `add_conditional_edges`. We also narrowed the classification to two values (see [design-decisions.md](design-decisions.md)).
 
-## 5. The cross-origin problem with the existing order DB (change of policy, Issues 13–15)
+## 5. The existing order DB comes from a different data source (policy change, Issues 13–15)
 
-**What was seen**: the `Orders` table of `order-system-migration` that SearchTab was calling is synthetic data (400 rows) generated independently by `generate_seed.py`. The company names (東京商事 etc.) are made similar, but the transactions were unrelated to the PDFs of this repo.
+**What we saw**: the `Orders` table of `order-system-migration`, which SearchTab was calling, holds synthetic data (400 rows) generated independently by `generate_seed.py`. The company names (such as 東京商事) resemble ours, but the transactions had nothing to do with the PDFs in this repo.
 
-**What was learned**: what the old plan assumed, "make it comparable by using the same partners and items as the existing order DB", had not been achieved. In addition, `Orders` is a flat order record for aggregation by category, a different data model from the 3-stage document lifecycle of "quotation → delivery → invoice" that this repo handles. The policy was changed to not reuse the SQL side and to prepare a SQL schema here that matches the extracted data of this repo (for the full text of the decision, see [design-decisions.md](design-decisions.md)).
+**What we learned**: the old plan to make results comparable by using the same business partners and items as the existing order DB had not been achieved. Also, `Orders` holds flat order records meant for aggregation by category, a different data model from the three-stage document lifecycle this repo handles, "quotation → delivery → invoice". We decided not to reuse that SQL side and to build our own SQL schema matching this repo's extracted data (see [design-decisions.md](design-decisions.md) for the full decision).
