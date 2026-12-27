@@ -1,6 +1,3 @@
-@context/conventions.md
-@context/structure.md
-
 ## コマンド
 
 サンプル PDF 生成（reportlab）:
@@ -40,6 +37,60 @@ nix-shell -p 'python3.withPackages (ps: with ps; [
 3. **ルーティング・検索・生成**: `src/generate/rag.py` — LangGraph StateGraphで`sql`/`rag`を判定し、SQL経路（`generate_sql → execute_sql → format_sql_answer`）またはRAG経路（ベクトル検索、スコア閾値0.70）を実行
 
 依存管理は nix-shell の使い捨て環境。pip install 不要。環境変数は `.env`（`.env.example` 参照）。
+
+## データフロー
+
+```
+src/samples/*.pdf
+    ↓ ingest/extract.py  (Azure Document Intelligence prebuilt-invoice)
+src/ingest/extracted/*.json
+    ↓ search/index.py  (Gemini gemini-embedding-001 → Azure AI Search HNSW)
+    ↓ search/sqlite_load.py  (documents/items テーブル)
+Azure AI Search: order-system-rag-index（ベクトル次元 3072）／ src/search/order_system_rag.db
+    ↓ generate/rag.py  LangGraph StateGraph:
+        route_query
+          ├─ (route=sql)  generate_sql → execute_sql → format_sql_answer
+          └─ (route=rag)  extract_filters → embed_query → search_docs → check_relevance → generate_answer / refuse
+FastAPI POST /rag → RagResponseModel
+```
+
+`route_query`はLLM構造化出力で`sql`/`rag`を判定する。分類結果は常にstateに残るが、リクエストに`force_route`があれば実行経路はそちらを優先する（SearchTab.tsxの2カラム比較はRAG/SQL経路を強制指定して2回呼び出す）。
+
+## 無回答ポリシー
+
+- RAG経路: `RELEVANCE_THRESHOLD = 0.70`。スコアがすべて閾値未満の場合は`refused: true`をセットする決定的分岐（`check_relevance`→`conditional_edges`）は変わらないが、`refuse`ノードはLLMに理由を推論させて返す（検索したフィルタ条件・最高スコア・ルーティング理由のみを根拠にし、文書内容は渡さない）。Gemini呼び出しが失敗した場合のみ固定文言にフォールバックする。
+- SQL経路: 生成したSQLが`SELECT`文でない・禁止キーワードを含む・schema外のカラムを参照する場合は実行せず、実行結果が0件の場合も含めて`sql_error`経由で無回答扱いにする（`_is_safe_select`）。`format_sql_answer`は同様にLLMへ`sql_error`・ルーティング理由・（SQL生成自体に失敗した場合は）`sql_generation_reason`を渡して理由を推論させる。
+- 「根拠が無ければ断定しない」原則は維持したまま、理由の言語化のみLLMに委ねる設計（README.md「安全境界」参照）。
+
+## 規約
+
+- 各スクリプトの先頭 docstring に実行コマンドを書く
+
+### 型ヒント
+
+Python 3.10+ 記法を使う: `list[float]`、`float | None`（`Optional[float]` は使わない）
+
+### データ構造
+
+- ビジネスロジックを持たない純データは `@dataclass` を使う（`SearchResult`、`RagResponse`）
+- API の入出力は `pydantic.BaseModel` を使う
+
+### 環境変数
+
+- `python-dotenv` で `PROJECT_ROOT / ".env"` を読み込む（各スクリプトの先頭で `load_dotenv` 呼び出し）
+- 必須キー: `os.environ["KEY"]`（値がなければ KeyError で即落ち）
+- 省略可能キー: `os.environ.get("KEY", default)`
+
+### エラーハンドリング
+
+- バッチスクリプト（`extract.py`）: ファイルごとに try/except し、エラー件数をカウントして続行
+- FastAPI エンドポイント: 例外処理は framework のデフォルトに委ねる（追加ハンドラを書かない）
+
+### 外部クライアント
+
+- `AzureKeyCredential` で認証
+- クライアントは毎リクエスト初期化する（シングルトンなし）
+- embedding / 生成モデル名は UPPER_SNAKE_CASE 定数で管理する
 
 ## 検証手段
 
