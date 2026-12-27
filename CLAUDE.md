@@ -60,7 +60,7 @@ FastAPI POST /rag → RagResponseModel
 
 - RAG path: `RELEVANCE_THRESHOLD = 0.70`. The deterministic branch that sets `refused: true` when all scores are below the threshold (`check_relevance` → `conditional_edges`) stays, but the `refuse` node has the LLM infer the reason and returns it (based only on the search filter conditions, the best score and the routing reason; document contents are not passed). It falls back to a fixed text only when the Gemini call fails.
 - SQL path: if the generated SQL is not a `SELECT` statement, contains a prohibited keyword or refers to a column outside the schema, it is not executed, and this, along with a result of 0 rows, is treated as no answer through `sql_error` (`_is_safe_select`). `format_sql_answer` likewise passes `sql_error`, the routing reason and (when SQL generation itself failed) `sql_generation_reason` to the LLM to infer the reason.
-- The design keeps the principle "do not assert without grounds" and leaves only putting the reason into words to the LLM (see 「安全境界」 in README.md).
+- The design keeps the principle "do not assert without grounds" and leaves only putting the reason into words to the LLM (see "Why the LLM infers the reason for no answer (safety boundary)" in docs/design-decisions.md).
 
 ## Conventions
 
