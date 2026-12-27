@@ -15,10 +15,10 @@ REMOTE="${DEPLOY_HOST}"
 REMOTE_USER="${DEPLOY_USER}"
 APP_PATH="${DEPLOY_PATH:-/home/${REMOTE_USER}/github-public/order-system-rag}"
 
-echo "==> [1/3] ディレクトリ確保"
+echo "==> [1/3] Ensure the directory exists"
 ssh "$REMOTE" "mkdir -p $APP_PATH"
 
-echo "==> [2/3] ファイル転送"
+echo "==> [2/3] Transfer files"
 rsync -az --delete \
   --exclude='.git' \
   --exclude='node_modules' \
@@ -26,7 +26,7 @@ rsync -az --delete \
   --exclude='.env' \
   . "$REMOTE:$APP_PATH/"
 
-echo "==> [3/3] .env 転送 + docker compose up --build"
+echo "==> [3/3] Transfer .env + docker compose up --build"
 rsync -az .env "$REMOTE:$APP_PATH/.env"
 ssh "$REMOTE" "cd $APP_PATH && docker compose up -d --build"
 

@@ -1,8 +1,8 @@
-"""pytest共通設定。
+"""Shared pytest settings.
 
-src/generate/rag.py と src/ingest/extract.py はモジュールロード時に必須環境変数
-（AZURE_SEARCH_SERVICE_ENDPOINT 等）を要求するため、テスト実行前にダミー値を設定する。
-また tests/ から src/ を import できるよう、プロジェクトルートを sys.path に追加する。
+src/generate/rag.py and src/ingest/extract.py require environment variables
+(AZURE_SEARCH_SERVICE_ENDPOINT etc.) at module load, so dummy values are set before the tests run.
+The project root is also added to sys.path so that src/ can be imported from tests/.
 """
 
 import os

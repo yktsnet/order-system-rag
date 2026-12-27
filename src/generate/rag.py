@@ -1,4 +1,4 @@
-"""RAG パイプライン: LangGraph StateGraph で実装。ルーティング → 検索 → 生成（根拠付き回答 + 無回答ポリシー + 出典提示）。"""
+"""RAG pipeline implemented with a LangGraph StateGraph. Routing -> search -> generation (grounded answer + no-answer policy + sources)."""
 
 import json
 import os
@@ -214,7 +214,7 @@ class RagState(TypedDict):
     sql_generation_reason: str | None
 
 
-# ─── クライアント初期化ヘルパー ──────────────────────────────────────────────────
+# ─── Client initialization helpers ──────────────────────────────────────────────
 
 def _get_gemini() -> genai.Client:
     return genai.Client(api_key=GEMINI_API_KEY)
@@ -228,7 +228,7 @@ def _get_search_client() -> SearchClient:
     )
 
 
-# ─── 内部ヘルパー ────────────────────────────────────────────────────────────────
+# ─── Internal helpers ────────────────────────────────────────────────────────────
 
 def _embed(gemini: genai.Client, text: str) -> list[float]:
     result = gemini.models.embed_content(model=EMBEDDING_MODEL, contents=text)
@@ -311,7 +311,7 @@ def _format_filters_for_prompt(filters: dict[str, str] | None) -> str:
 
 
 def _generate_refusal_reason(prompt: str) -> str:
-    """無回答理由をLLMに推論させる。失敗時は固定文言にフォールバックし、例外は上げない。"""
+    """Have the LLM infer the reason for no answer. On failure, falls back to a fixed text and raises no exception."""
     try:
         gemini = _get_gemini()
         response = gemini.models.generate_content(model=GENERATION_MODEL, contents=prompt)
@@ -321,7 +321,7 @@ def _generate_refusal_reason(prompt: str) -> str:
         return FALLBACK_REFUSAL_TEXT
 
 
-# ─── LangGraph ノード ────────────────────────────────────────────────────────────
+# ─── LangGraph nodes ─────────────────────────────────────────────────────────────
 
 def route_query(state: RagState) -> RagState:
     gemini = _get_gemini()
@@ -419,7 +419,7 @@ def refuse(state: RagState) -> RagState:
 
 
 def _is_safe_select(sql: str) -> bool:
-    """SELECT文かつ禁止キーワードを含まないことを確認する（被害境界: SELECTのみ許可）。"""
+    """Check that it is a SELECT statement without prohibited keywords (boundary of damage: only SELECT is allowed)."""
     stripped = sql.strip()
     if not stripped.upper().startswith("SELECT"):
         return False
@@ -495,7 +495,7 @@ def format_sql_answer(state: RagState) -> RagState:
     return {**state, "answer": response.text, "refused": False}
 
 
-# ─── グラフ構築 ──────────────────────────────────────────────────────────────────
+# ─── Graph construction ──────────────────────────────────────────────────────────
 
 def build_graph():
     graph = StateGraph(RagState)

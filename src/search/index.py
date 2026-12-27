@@ -1,11 +1,11 @@
-"""抽出済み JSON を Gemini embedding → Azure AI Search にインデックス登録する。
+"""Index the extracted JSON: Gemini embedding -> Azure AI Search.
 
-実行:
+Run:
   nix-shell -p 'python3.withPackages (ps: with ps; [ google-genai azure-search-documents python-dotenv ])' \
     --run "python3 src/search/index.py"
 
-入力: src/ingest/extracted/*.json
-出力: Azure AI Search インデックスに文書を登録
+Input: src/ingest/extracted/*.json
+Output: registers the documents in the Azure AI Search index
 """
 
 import json

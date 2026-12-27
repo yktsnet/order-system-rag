@@ -2,7 +2,7 @@ import { FileText, Database, MessageSquare } from 'lucide-react'
 
 // ─── Sub-components ──────────────────────────────────────────────────────────
 
-/** 2つのアプローチの「違い」を一目で示す対比 */
+/** A contrast that shows the "difference" of the two approaches at a glance */
 function ApproachContrast() {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -57,7 +57,7 @@ function QuestionCompareCard({ question, ragStatus, ragTitle, ragDesc, sqlStatus
   return (
     <div className="border border-border rounded-2xl bg-card shadow-sm p-5 md:p-6 space-y-4 hover:border-primary/20 transition-colors">
 
-      {/* ユーザーの質問 */}
+      {/* The user's question */}
       <div className="flex items-start gap-3 pb-3.5 border-b border-border">
         <div className="bg-primary/10 text-primary rounded-lg p-1.5 shrink-0 mt-0.5">
           <MessageSquare className="h-5 w-5" />
@@ -68,7 +68,7 @@ function QuestionCompareCard({ question, ragStatus, ragTitle, ragDesc, sqlStatus
         </div>
       </div>
 
-      {/* 左右の挙動比較 */}
+      {/* Side-by-side comparison of behavior */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 
         {/* RAG */}
@@ -169,7 +169,7 @@ export default function GuideTab() {
   return (
     <div className="overflow-y-auto pb-16 pr-2 max-w-4xl mx-auto space-y-8 text-foreground">
 
-      {/* イントロ */}
+      {/* Intro */}
       <section className="space-y-3 pt-4">
         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
           なぜ RAG と Text-to-SQL を使い分けるのか
@@ -180,10 +180,10 @@ export default function GuideTab() {
         </p>
       </section>
 
-      {/* 一目の違い */}
+      {/* The difference at a glance */}
       <ApproachContrast />
 
-      {/* 質問パターンで見る使い分け */}
+      {/* Which to use, by question pattern */}
       <section className="space-y-4 pt-2">
         <h2 className="text-lg font-bold tracking-tight text-foreground">
           質問の例で見る使い分け
@@ -196,7 +196,7 @@ export default function GuideTab() {
 
       </section>
 
-      {/* まとめ */}
+      {/* Summary */}
       <section className="space-y-4 pt-2">
         <h2 className="text-lg font-bold tracking-tight text-foreground">
           まとめ

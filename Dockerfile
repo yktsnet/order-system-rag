@@ -1,4 +1,4 @@
-# --- フロントエンドビルド ---
+# --- Frontend build ---
 FROM node:20-slim AS frontend
 WORKDIR /app
 COPY src/web/package*.json ./
@@ -6,7 +6,7 @@ RUN npm ci
 COPY src/web/ ./
 RUN npm run build
 
-# --- Python 実行 ---
+# --- Python runtime ---
 FROM python:3.12-slim
 WORKDIR /app
 
@@ -17,7 +17,7 @@ COPY src/ ./src/
 
 RUN python3 src/search/sqlite_load.py
 
-# Vite ビルド成果物を静的ファイルディレクトリに配置
+# Place the Vite build output in the static file directory
 COPY --from=frontend /app/dist ./src/web/dist
 
 EXPOSE 8002

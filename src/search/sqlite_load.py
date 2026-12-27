@@ -1,10 +1,10 @@
-"""抽出済み JSON を SQLite テーブルに登録する。
+"""Load the extracted JSON into SQLite tables.
 
-実行:
+Run:
   nix-shell -p python3 --run "python3 src/search/sqlite_load.py"
 
-入力: src/ingest/extracted/*.json
-出力: src/search/order_system_rag.db（documents / items テーブル）
+Input: src/ingest/extracted/*.json
+Output: src/search/order_system_rag.db (documents / items tables)
 """
 
 import json

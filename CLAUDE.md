@@ -1,52 +1,52 @@
-## コマンド
+## Commands
 
-サンプル PDF 生成（reportlab）:
+Generate the sample PDFs (reportlab):
 ```
 nix-shell -p python3Packages.reportlab --run "python3 src/generate_samples.py"
 ```
 
-PDF 抽出（Azure Document Intelligence — 課金あり）:
+Extract the PDFs (Azure Document Intelligence — billed):
 ```
 nix-shell -p 'python3.withPackages (ps: with ps; [ azure-ai-documentintelligence python-dotenv ])' \
   --run "python3 src/ingest/extract.py"
 ```
 
-インデックス登録（Gemini embedding + Azure AI Search — 課金あり）:
+Build the index (Gemini embedding + Azure AI Search — billed):
 ```
 nix-shell -p 'python3.withPackages (ps: with ps; [ google-genai azure-search-documents python-dotenv ])' \
   --run "python3 src/search/index.py"
 ```
 
-SQLite テーブル登録:
+Load the SQLite tables:
 ```
 nix-shell -p python3 --run "python3 src/search/sqlite_load.py"
 ```
 
-RAG API 起動:
+Start the RAG API:
 ```
 nix-shell -p 'python3.withPackages (ps: with ps; [
   google-genai azure-search-documents python-dotenv fastapi uvicorn langgraph
 ])' --run "uvicorn src.api.main:app --reload --port 8002"
 ```
 
-## アーキテクチャの要点
+## Architecture essentials
 
-パイプライン:
-1. **抽出**: `src/ingest/extract.py` — Azure Document Intelligence で PDF → JSON（`src/ingest/extracted/`）
-2. **インデックス**: `src/search/index.py` — Gemini embedding → Azure AI Search（次元数 3072）／`src/search/sqlite_load.py` — 同じJSONをSQLite（`documents`/`items`）に登録
-3. **ルーティング・検索・生成**: `src/generate/rag.py` — LangGraph StateGraphで`sql`/`rag`を判定し、SQL経路（`generate_sql → execute_sql → format_sql_answer`）またはRAG経路（ベクトル検索、スコア閾値0.70）を実行
+Pipeline:
+1. **Extraction**: `src/ingest/extract.py` — PDF → JSON with Azure Document Intelligence (`src/ingest/extracted/`)
+2. **Index**: `src/search/index.py` — Gemini embedding → Azure AI Search (3072 dimensions) / `src/search/sqlite_load.py` — loads the same JSON into SQLite (`documents`/`items`)
+3. **Routing, search, generation**: `src/generate/rag.py` — decides `sql`/`rag` with a LangGraph StateGraph, and runs the SQL path (`generate_sql → execute_sql → format_sql_answer`) or the RAG path (vector search, score threshold 0.70)
 
-依存管理は nix-shell の使い捨て環境。pip install 不要。環境変数は `.env`（`.env.example` 参照）。
+Dependencies are managed in a disposable nix-shell environment. No pip install needed. Environment variables are in `.env` (see `.env.example`).
 
-## データフロー
+## Data flow
 
 ```
 src/samples/*.pdf
     ↓ ingest/extract.py  (Azure Document Intelligence prebuilt-invoice)
 src/ingest/extracted/*.json
     ↓ search/index.py  (Gemini gemini-embedding-001 → Azure AI Search HNSW)
-    ↓ search/sqlite_load.py  (documents/items テーブル)
-Azure AI Search: order-system-rag-index（ベクトル次元 3072）／ src/search/order_system_rag.db
+    ↓ search/sqlite_load.py  (documents/items tables)
+Azure AI Search: order-system-rag-index (vector dimensions 3072) / src/search/order_system_rag.db
     ↓ generate/rag.py  LangGraph StateGraph:
         route_query
           ├─ (route=sql)  generate_sql → execute_sql → format_sql_answer
@@ -54,68 +54,68 @@ Azure AI Search: order-system-rag-index（ベクトル次元 3072）／ src/sear
 FastAPI POST /rag → RagResponseModel
 ```
 
-`route_query`はLLM構造化出力で`sql`/`rag`を判定する。分類結果は常にstateに残るが、リクエストに`force_route`があれば実行経路はそちらを優先する（SearchTab.tsxの2カラム比較はRAG/SQL経路を強制指定して2回呼び出す）。
+`route_query` decides `sql`/`rag` with LLM structured output. The classification always stays in state, but if the request has `force_route`, that takes precedence for the path executed (the 2-column comparison in SearchTab.tsx calls it twice, forcing the RAG and SQL paths).
 
-## 無回答ポリシー
+## No-answer policy
 
-- RAG経路: `RELEVANCE_THRESHOLD = 0.70`。スコアがすべて閾値未満の場合は`refused: true`をセットする決定的分岐（`check_relevance`→`conditional_edges`）は変わらないが、`refuse`ノードはLLMに理由を推論させて返す（検索したフィルタ条件・最高スコア・ルーティング理由のみを根拠にし、文書内容は渡さない）。Gemini呼び出しが失敗した場合のみ固定文言にフォールバックする。
-- SQL経路: 生成したSQLが`SELECT`文でない・禁止キーワードを含む・schema外のカラムを参照する場合は実行せず、実行結果が0件の場合も含めて`sql_error`経由で無回答扱いにする（`_is_safe_select`）。`format_sql_answer`は同様にLLMへ`sql_error`・ルーティング理由・（SQL生成自体に失敗した場合は）`sql_generation_reason`を渡して理由を推論させる。
-- 「根拠が無ければ断定しない」原則は維持したまま、理由の言語化のみLLMに委ねる設計（README.md「安全境界」参照）。
+- RAG path: `RELEVANCE_THRESHOLD = 0.70`. The deterministic branch that sets `refused: true` when all scores are below the threshold (`check_relevance` → `conditional_edges`) stays, but the `refuse` node has the LLM infer the reason and returns it (based only on the search filter conditions, the best score and the routing reason; document contents are not passed). It falls back to a fixed text only when the Gemini call fails.
+- SQL path: if the generated SQL is not a `SELECT` statement, contains a prohibited keyword or refers to a column outside the schema, it is not executed, and this, along with a result of 0 rows, is treated as no answer through `sql_error` (`_is_safe_select`). `format_sql_answer` likewise passes `sql_error`, the routing reason and (when SQL generation itself failed) `sql_generation_reason` to the LLM to infer the reason.
+- The design keeps the principle "do not assert without grounds" and leaves only putting the reason into words to the LLM (see 「安全境界」 in README.md).
 
-## 規約
+## Conventions
 
-- 各スクリプトの先頭 docstring に実行コマンドを書く
+- Write the run command in the docstring at the top of each script
 
-### 型ヒント
+### Type hints
 
-Python 3.10+ 記法を使う: `list[float]`、`float | None`（`Optional[float]` は使わない）
+Use Python 3.10+ notation: `list[float]`, `float | None` (do not use `Optional[float]`)
 
-### データ構造
+### Data structures
 
-- ビジネスロジックを持たない純データは `@dataclass` を使う（`SearchResult`、`RagResponse`）
-- API の入出力は `pydantic.BaseModel` を使う
+- Use `@dataclass` for pure data without business logic (`SearchResult`, `RagResponse`)
+- Use `pydantic.BaseModel` for API input and output
 
-### 環境変数
+### Environment variables
 
-- `python-dotenv` で `PROJECT_ROOT / ".env"` を読み込む（各スクリプトの先頭で `load_dotenv` 呼び出し）
-- 必須キー: `os.environ["KEY"]`（値がなければ KeyError で即落ち）
-- 省略可能キー: `os.environ.get("KEY", default)`
+- Load `PROJECT_ROOT / ".env"` with `python-dotenv` (call `load_dotenv` at the top of each script)
+- Required keys: `os.environ["KEY"]` (fails immediately with KeyError if there is no value)
+- Optional keys: `os.environ.get("KEY", default)`
 
-### エラーハンドリング
+### Error handling
 
-- バッチスクリプト（`extract.py`）: ファイルごとに try/except し、エラー件数をカウントして続行
-- FastAPI エンドポイント: 例外処理は framework のデフォルトに委ねる（追加ハンドラを書かない）
+- Batch script (`extract.py`): try/except per file, count the errors and continue
+- FastAPI endpoints: leave exception handling to the framework's default (do not write additional handlers)
 
-### 外部クライアント
+### External clients
 
-- `AzureKeyCredential` で認証
-- クライアントは毎リクエスト初期化する（シングルトンなし）
-- embedding / 生成モデル名は UPPER_SNAKE_CASE 定数で管理する
+- Authenticate with `AzureKeyCredential`
+- Initialize clients on every request (no singletons)
+- Manage embedding / generation model names as UPPER_SNAKE_CASE constants
 
 ## 検証手段
 
-バックエンド（構文チェック）:
+Backend (syntax check):
 ```
 nix-shell -p python3 --run "python3 -m py_compile src/api/main.py src/generate/rag.py src/ingest/extract.py src/search/index.py src/search/sqlite_load.py src/generate_samples.py"
 ```
 
-フロントエンド（型チェック / ビルド）:
+Frontend (type check / build):
 ```
 cd src/web && npm ci && npm run build
 ```
 
-## 保証
+## Guarantees
 
-`src/api/main.py` が公開する FastAPI エンドポイント（`POST /rag`、`GET /files`、`GET /files/{filename}`、`GET /pdf/{filename}`、`GET /health`）の HTTP レベルの入出力契約は、それを守るテストの直前に `# Guarantee: <英文1文>` で書く。一覧は `docs/guarantees.md` で、`docs/design-decisions.md` と同格の位置づけとする。**一覧に載っていない振る舞いは約束ではなく、予告なく変わりうる。**
+The HTTP-level input/output contract of the FastAPI endpoints exposed by `src/api/main.py` (`POST /rag`, `GET /files`, `GET /files/{filename}`, `GET /pdf/{filename}`, `GET /health`) is written as `# Guarantee: <one English sentence>` right before the test that holds it. The list is `docs/guarantees.md`, which ranks equal to `docs/design-decisions.md`. **Behavior not in the list is not a promise and may change without notice.**
 
-載せないもの:
+Not included:
 
-- `src/generate/rag.py`（`_is_safe_select` 等のアンダースコア始まり関数群、`check_relevance` / `RELEVANCE_THRESHOLD` を含むルーティング・検索・生成ロジック全般）と `src/ingest/extract.py`（`extract_field` / `extract_currency` / `extract_item` 等）。外部から直接呼び出されない内部実装であり、`tests/test_rag_logic.py`・`tests/test_extract.py` はそのユニットテスト
-  - 例外: `_is_safe_select` が担う「SELECT 以外の SQL を実行しない」という性質は API の安全保証として載せる。実装の置き換えは自由だが、性質の放棄は不可
-- `DIST_DIR` が存在する場合のみ有効になる静的ファイル配信（`/` および SPA アセット）
+- `src/generate/rag.py` (the functions starting with an underscore such as `_is_safe_select`, and the routing, search and generation logic in general, including `check_relevance` / `RELEVANCE_THRESHOLD`) and `src/ingest/extract.py` (`extract_field` / `extract_currency` / `extract_item` etc.). They are internal implementation not called directly from outside, and `tests/test_rag_logic.py` and `tests/test_extract.py` are their unit tests
+  - Exception: the property held by `_is_safe_select`, "SQL other than SELECT is not executed", is included as a safety guarantee of the API. The implementation may be replaced freely, but the property may not be given up
+- Serving of static files, enabled only when `DIST_DIR` exists (`/` and the SPA assets)
 
-保証の扱い:
+Handling guarantees:
 
-- 追加・変更・廃止の前に、英文とその日本語訳を Issue の保証節に置いて user の承認を受ける
-- コメントを直したら `python3 .claude/scripts/guarantees.py list --write` で `docs/guarantees.md` を書き出す。手で直さない
-- commit の前に `python3 .claude/scripts/guarantees.py changed` を実行し、承認に無い既存の保証が出たら user に聞く
+- Before adding, changing or removing one, put the English sentence and its Japanese translation in the issue's 保証 section and get the user's approval
+- After editing the comments, regenerate `docs/guarantees.md` with `python3 .claude/scripts/guarantees.py list --write`. Do not edit it by hand
+- Before committing, run `python3 .claude/scripts/guarantees.py changed` and ask the user about any existing guarantee it reports that was not approved

@@ -203,7 +203,7 @@ export default function SearchTab() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
 
-  // 会話追加時に自動スクロール
+  // Scroll automatically when the conversation grows
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [turns])
@@ -229,14 +229,14 @@ export default function SearchTab() {
 
     setTurns((prev) => [...prev, newTurn])
 
-    // RAG と SQL の両方が完了したら isSubmitting を解除する
+    // Release isSubmitting once both RAG and SQL are complete
     let pending = 2
     const checkDone = () => {
       pending -= 1
       if (pending === 0) setIsSubmitting(false)
     }
 
-    // RAG 経路を強制した /rag 呼び出し（ルーティングバッジもここから取得する）
+    // Call /rag forcing the RAG path (the routing badge is also taken from here)
     fetch(`${RAG_API_BASE}/rag`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -266,7 +266,7 @@ export default function SearchTab() {
       })
       .finally(checkDone)
 
-    // SQL 経路を強制した /rag 呼び出し
+    // Call /rag forcing the SQL path
     fetch(`${RAG_API_BASE}/rag`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -305,7 +305,7 @@ export default function SearchTab() {
 
   return (
     <div className="flex flex-col h-[650px] border rounded-xl bg-card shadow-sm overflow-hidden">
-      {/* チャットセッションヘッダー */}
+      {/* Chat session header */}
       {turns.length > 0 && (
         <div className="flex items-center justify-between px-6 py-2.5 border-b bg-card text-card-foreground shrink-0">
           <span className="text-xs font-semibold text-muted-foreground tracking-wider uppercase flex items-center gap-1.5">
@@ -324,10 +324,10 @@ export default function SearchTab() {
         </div>
       )}
 
-      {/* チャット履歴エリア */}
+      {/* Chat history area */}
       <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-muted/20">
         {turns.length === 0 ? (
-          // ウェルカム画面
+          // Welcome screen
           <div className="h-full flex flex-col items-center justify-center text-center max-w-xl mx-auto space-y-6 py-8 animate-in fade-in duration-300">
             <div className="h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center text-primary shadow-sm border border-primary/20">
               <Bot className="h-9 w-9" />
@@ -343,7 +343,7 @@ export default function SearchTab() {
               </p>
             </div>
 
-            {/* サジェスト質問 */}
+            {/* Suggested questions */}
             <div className="w-full space-y-3 pt-4">
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center justify-center gap-1.5">
                 <HelpCircle className="h-3.5 w-3.5" /> 質問の例
@@ -367,11 +367,11 @@ export default function SearchTab() {
             </div>
           </div>
         ) : (
-          // 会話履歴
+          // Conversation history
           <div className="space-y-8">
             {turns.map((turn) => (
               <div key={turn.id} className="space-y-4 animate-in fade-in duration-300">
-                {/* ユーザーの質問吹き出し */}
+                {/* Speech bubble of the user's question */}
                 <div className="flex justify-end">
                   <div className="flex gap-2 max-w-[80%] items-end">
                     <div className="bg-primary text-primary-foreground rounded-2xl rounded-tr-none px-4 py-2.5 shadow-sm text-sm font-medium leading-relaxed whitespace-pre-wrap">
@@ -383,7 +383,7 @@ export default function SearchTab() {
                   </div>
                 </div>
 
-                {/* ルーティングバッジ */}
+                {/* Routing badge */}
                 {turn.ragResponse?.route && (
                   <div className="flex justify-center">
                     <RouteRecommendation
@@ -393,9 +393,9 @@ export default function SearchTab() {
                   </div>
                 )}
 
-                {/* 2カラム回答エリア */}
+                {/* 2-column answer area */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 animate-in slide-in-from-bottom-2 duration-300">
-                  {/* RAG回答 */}
+                  {/* RAG answer */}
                   <Card className="shadow-sm border-muted-foreground/15">
                     <CardHeader className="pb-2 bg-muted/20 border-b border-muted-foreground/10">
                       <CardTitle className="flex items-center justify-between text-xs font-semibold text-foreground">
@@ -441,7 +441,7 @@ export default function SearchTab() {
                     </CardContent>
                   </Card>
 
-                  {/* SQL回答 */}
+                  {/* SQL answer */}
                   <Card className="shadow-sm border-muted-foreground/15">
                     <CardHeader className="pb-2 bg-muted/20 border-b border-muted-foreground/10">
                       <CardTitle className="flex items-center justify-between text-xs font-semibold text-foreground">
@@ -490,10 +490,10 @@ export default function SearchTab() {
         )}
       </div>
 
-      {/* 下部入力バーエリア */}
+      {/* Bottom input bar area */}
       <div className="p-4 border-t border-border bg-card/90 backdrop-blur-md">
         {turns.length > 0 ? (
-          // RAG は1問1答の比較Demoのため、会話継続ではなく都度クリアして再質問する
+          // This is a one-question comparison demo, so ask again after clearing instead of continuing the conversation
           <div className="max-w-3xl mx-auto flex items-center justify-center gap-2 py-1.5 text-xs text-muted-foreground">
             <span>この Demo は1問ごとに独立して回答します。続けて質問するには</span>
             <Button

@@ -1,11 +1,11 @@
-"""Azure Document Intelligence で PDF を構造化 JSON に変換する。
+"""Convert PDFs to structured JSON with Azure Document Intelligence.
 
-実行:
+Run:
   nix-shell -p 'python3.withPackages (ps: with ps; [ azure-ai-documentintelligence python-dotenv ])' \
     --run "python3 src/ingest/extract.py"
 
-入力: src/samples/*.pdf
-出力: src/ingest/extracted/*.json
+Input: src/samples/*.pdf
+Output: src/ingest/extracted/*.json
 """
 
 import json

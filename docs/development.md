@@ -1,12 +1,12 @@
 # Development
 
-ローカル開発の手順。依存管理は nix-shell の使い捨て環境で、pip install は使わない。本番相当の起動は README の [Quick Start](../README.md#quick-start)（Docker）を参照。
+Steps for local development. Dependencies are managed in a disposable nix-shell environment, and pip install is not used. For a production-like startup, see [Quick Start](../README.md#quick-start) (Docker) in the README.
 
 ## Environment Variables
 
 ```bash
 cp .env.example .env
-# AZURE_DOCUMENT_INTELLIGENCE_*, AZURE_SEARCH_*, GEMINI_API_KEY を設定
+# Set AZURE_DOCUMENT_INTELLIGENCE_*, AZURE_SEARCH_*, GEMINI_API_KEY
 ```
 
 ## Generate Sample PDFs
@@ -15,14 +15,14 @@ cp .env.example .env
 nix-shell -p python3Packages.reportlab --run "python3 src/generate_samples.py"
 ```
 
-## Extract PDFs（Azure 課金あり）
+## Extract PDFs (billed by Azure)
 
 ```bash
 nix-shell -p 'python3.withPackages (ps: with ps; [ azure-ai-documentintelligence python-dotenv ])' \
   --run "python3 src/ingest/extract.py"
 ```
 
-## Build the Search Index（Azure 課金あり）
+## Build the Search Index (billed by Azure)
 
 ```bash
 nix-shell -p 'python3.withPackages (ps: with ps; [ google-genai azure-search-documents python-dotenv ])' \
@@ -52,10 +52,10 @@ nix-shell -p 'python3.withPackages (ps: with ps; [ pytest pytest-mock fastapi ])
 ## Lint / Type Check
 
 ```bash
-# バックエンド
+# Backend
 nix-shell -p python3 --run "python3 -m py_compile src/api/main.py src/generate/rag.py src/ingest/extract.py src/search/index.py src/search/sqlite_load.py"
-# フロントエンド
+# Frontend
 cd src/web && npm ci && npm run build
 ```
 
-> Document Intelligence・AI Search はローカルエミュレータがない。インデックス再構築（`src/ingest/extract.py`・`src/search/index.py`）は Azure の無料枠（F0・Free）を直接使用する。
+> Document Intelligence and AI Search have no local emulator. Rebuilding the index (`src/ingest/extract.py`, `src/search/index.py`) uses the Azure free tiers (F0, Free) directly.
