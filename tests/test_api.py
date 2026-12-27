@@ -1,9 +1,9 @@
-"""Integration tests of the FastAPI endpoints in src/api/main.py.
+"""Integration tests for the FastAPI endpoints in src/api/main.py.
 
-src.generate.rag.ask makes real external API calls to Azure/Gemini, so
-src.api.main.ask (the reference bound to the module by `from src.generate.rag import ask`) is
-mocked, and the response format, validation and branches of the endpoints are verified
-through TestClient. The actual routing, search and generation logic of LangGraph is out of scope (see Issue 22).
+src.generate.rag.ask makes real external API calls to Azure/Gemini, so these tests mock
+src.api.main.ask (the reference bound to the module by `from src.generate.rag import ask`) and
+check the endpoints' response format, validation, and branches through TestClient.
+The actual LangGraph routing, search, and generation logic is out of scope (see Issue 22).
 """
 
 import os
@@ -129,7 +129,7 @@ def test_list_files_returns_documents_in_filename_order():
 
     assert response.status_code == 200
     source_files = [item["source_file"] for item in response.json()]
-    # Returned in the sort order of the file names of the extracted JSON (same stem as source_file)
+    # Sorted by the extracted JSON file names (same stem as source_file)
     assert source_files == sorted(source_files)
 
 

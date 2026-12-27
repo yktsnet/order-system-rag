@@ -1,4 +1,4 @@
-"""Unit tests of the pure logic functions in src/generate/rag.py that do not depend on external APIs."""
+"""Unit tests for the pure logic functions in src/generate/rag.py that don't depend on external APIs."""
 
 import pytest
 

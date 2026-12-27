@@ -2,7 +2,7 @@ import { FileText, Database, MessageSquare } from 'lucide-react'
 
 // ─── Sub-components ──────────────────────────────────────────────────────────
 
-/** A contrast that shows the "difference" of the two approaches at a glance */
+/** Shows at a glance how the two approaches differ */
 function ApproachContrast() {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

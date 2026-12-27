@@ -1,8 +1,8 @@
-"""Unit tests of the pure logic functions in src/ingest/extract.py that do not depend on external APIs.
+"""Unit tests for the pure logic functions in src/ingest/extract.py that don't depend on external APIs.
 
 The field objects returned by Azure Document Intelligence have attributes such as value_string /
-value_number / value_currency / content / confidence. Here, stubs with only the needed attributes
-are built with SimpleNamespace to verify the behavior on missing fields and differing types.
+value_number / value_currency / content / confidence. These tests use SimpleNamespace to build stubs
+with only the needed attributes and check the behavior on missing fields and mismatched types.
 """
 
 from types import SimpleNamespace

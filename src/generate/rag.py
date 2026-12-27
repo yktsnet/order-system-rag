@@ -1,4 +1,4 @@
-"""RAG pipeline implemented with a LangGraph StateGraph. Routing -> search -> generation (grounded answer + no-answer policy + sources)."""
+"""RAG pipeline built on a LangGraph StateGraph. Routing -> search -> generation (grounded answers + no-answer policy + sources)."""
 
 import json
 import os
@@ -311,7 +311,7 @@ def _format_filters_for_prompt(filters: dict[str, str] | None) -> str:
 
 
 def _generate_refusal_reason(prompt: str) -> str:
-    """Have the LLM infer the reason for no answer. On failure, falls back to a fixed text and raises no exception."""
+    """Have the LLM infer why there is no answer. On failure, return a fixed text instead of raising."""
     try:
         gemini = _get_gemini()
         response = gemini.models.generate_content(model=GENERATION_MODEL, contents=prompt)
@@ -419,7 +419,7 @@ def refuse(state: RagState) -> RagState:
 
 
 def _is_safe_select(sql: str) -> bool:
-    """Check that it is a SELECT statement without prohibited keywords (boundary of damage: only SELECT is allowed)."""
+    """Check that sql is a SELECT statement with no prohibited keywords (limits damage: only SELECT is allowed)."""
     stripped = sql.strip()
     if not stripped.upper().startswith("SELECT"):
         return False

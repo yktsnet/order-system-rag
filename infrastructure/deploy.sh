@@ -15,7 +15,7 @@ REMOTE="${DEPLOY_HOST}"
 REMOTE_USER="${DEPLOY_USER}"
 APP_PATH="${DEPLOY_PATH:-/home/${REMOTE_USER}/github-public/order-system-rag}"
 
-echo "==> [1/3] Ensure the directory exists"
+echo "==> [1/3] Create the directory"
 ssh "$REMOTE" "mkdir -p $APP_PATH"
 
 echo "==> [2/3] Transfer files"
@@ -26,7 +26,7 @@ rsync -az --delete \
   --exclude='.env' \
   . "$REMOTE:$APP_PATH/"
 
-echo "==> [3/3] Transfer .env + docker compose up --build"
+echo "==> [3/3] Transfer .env and run docker compose up --build"
 rsync -az .env "$REMOTE:$APP_PATH/.env"
 ssh "$REMOTE" "cd $APP_PATH && docker compose up -d --build"
 

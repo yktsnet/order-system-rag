@@ -5,13 +5,13 @@ Generate the sample PDFs (reportlab):
 nix-shell -p python3Packages.reportlab --run "python3 src/generate_samples.py"
 ```
 
-Extract the PDFs (Azure Document Intelligence — billed):
+Extract the PDFs (Azure Document Intelligence, billed):
 ```
 nix-shell -p 'python3.withPackages (ps: with ps; [ azure-ai-documentintelligence python-dotenv ])' \
   --run "python3 src/ingest/extract.py"
 ```
 
-Build the index (Gemini embedding + Azure AI Search — billed):
+Build the index (Gemini embedding + Azure AI Search, billed):
 ```
 nix-shell -p 'python3.withPackages (ps: with ps; [ google-genai azure-search-documents python-dotenv ])' \
   --run "python3 src/search/index.py"
@@ -32,11 +32,11 @@ nix-shell -p 'python3.withPackages (ps: with ps; [
 ## Architecture essentials
 
 Pipeline:
-1. **Extraction**: `src/ingest/extract.py` — PDF → JSON with Azure Document Intelligence (`src/ingest/extracted/`)
-2. **Index**: `src/search/index.py` — Gemini embedding → Azure AI Search (3072 dimensions) / `src/search/sqlite_load.py` — loads the same JSON into SQLite (`documents`/`items`)
-3. **Routing, search, generation**: `src/generate/rag.py` — decides `sql`/`rag` with a LangGraph StateGraph, and runs the SQL path (`generate_sql → execute_sql → format_sql_answer`) or the RAG path (vector search, score threshold 0.70)
+1. **Extraction**: `src/ingest/extract.py`, PDF → JSON with Azure Document Intelligence (`src/ingest/extracted/`)
+2. **Index**: `src/search/index.py`, Gemini embedding → Azure AI Search (3072 dimensions) / `src/search/sqlite_load.py` loads the same JSON into SQLite (`documents`/`items`)
+3. **Routing, search, generation**: `src/generate/rag.py` decides `sql`/`rag` with a LangGraph StateGraph, and runs the SQL path (`generate_sql → execute_sql → format_sql_answer`) or the RAG path (vector search, score threshold 0.70)
 
-Dependencies are managed in a disposable nix-shell environment. No pip install needed. Environment variables are in `.env` (see `.env.example`).
+Dependencies are managed in disposable nix-shell environments. No pip install needed. Environment variables are in `.env` (see `.env.example`).
 
 ## Data flow
 
@@ -54,13 +54,13 @@ Azure AI Search: order-system-rag-index (vector dimensions 3072) / src/search/or
 FastAPI POST /rag → RagResponseModel
 ```
 
-`route_query` decides `sql`/`rag` with LLM structured output. The classification always stays in state, but if the request has `force_route`, that takes precedence for the path executed (the 2-column comparison in SearchTab.tsx calls it twice, forcing the RAG and SQL paths).
+`route_query` decides `sql`/`rag` with LLM structured output. The classification is always kept in state, but a `force_route` in the request overrides which path runs (the 2-column comparison in SearchTab.tsx calls it twice, forcing the RAG and SQL paths).
 
 ## No-answer policy
 
-- RAG path: `RELEVANCE_THRESHOLD = 0.70`. The deterministic branch that sets `refused: true` when all scores are below the threshold (`check_relevance` → `conditional_edges`) stays, but the `refuse` node has the LLM infer the reason and returns it (based only on the search filter conditions, the best score and the routing reason; document contents are not passed). It falls back to a fixed text only when the Gemini call fails.
-- SQL path: if the generated SQL is not a `SELECT` statement, contains a prohibited keyword or refers to a column outside the schema, it is not executed, and this, along with a result of 0 rows, is treated as no answer through `sql_error` (`_is_safe_select`). `format_sql_answer` likewise passes `sql_error`, the routing reason and (when SQL generation itself failed) `sql_generation_reason` to the LLM to infer the reason.
-- The design keeps the principle "do not assert without grounds" and leaves only putting the reason into words to the LLM (see "Why the LLM infers the reason for no answer (safety boundary)" in docs/design-decisions.md).
+- RAG path: `RELEVANCE_THRESHOLD = 0.70`. When all scores are below the threshold, a deterministic branch (`check_relevance` → `conditional_edges`) sets `refused: true`. The `refuse` node has the LLM infer the reason and returns it (based only on the search filter conditions, the best score, and the routing reason; document contents are not passed). It falls back to a fixed text only when the Gemini call fails.
+- SQL path: generated SQL is not executed if it isn't a `SELECT` statement, contains a prohibited keyword, or refers to a column outside the schema. These cases and a result of 0 rows are treated as no answer through `sql_error` (`_is_safe_select`). `format_sql_answer` likewise passes `sql_error`, the routing reason and (when SQL generation itself failed) `sql_generation_reason` to the LLM to infer the reason.
+- The design keeps the principle "do not assert without grounds" and delegates only the wording of the reason to the LLM (see "Why the LLM infers the reason for no answer (safety boundary)" in docs/design-decisions.md).
 
 ## Conventions
 
@@ -78,12 +78,12 @@ Use Python 3.10+ notation: `list[float]`, `float | None` (do not use `Optional[f
 ### Environment variables
 
 - Load `PROJECT_ROOT / ".env"` with `python-dotenv` (call `load_dotenv` at the top of each script)
-- Required keys: `os.environ["KEY"]` (fails immediately with KeyError if there is no value)
+- Required keys: `os.environ["KEY"]` (fails immediately with KeyError if unset)
 - Optional keys: `os.environ.get("KEY", default)`
 
 ### Error handling
 
-- Batch script (`extract.py`): try/except per file, count the errors and continue
+- Batch script (`extract.py`): try/except per file; count errors and continue
 - FastAPI endpoints: leave exception handling to the framework's default (do not write additional handlers)
 
 ### External clients
@@ -106,13 +106,13 @@ cd src/web && npm ci && npm run build
 
 ## Guarantees
 
-The HTTP-level input/output contract of the FastAPI endpoints exposed by `src/api/main.py` (`POST /rag`, `GET /files`, `GET /files/{filename}`, `GET /pdf/{filename}`, `GET /health`) is written as `# Guarantee: <one English sentence>` right before the test that holds it. The list is `docs/guarantees.md`, which ranks equal to `docs/design-decisions.md`. **Behavior not in the list is not a promise and may change without notice.**
+The HTTP-level input/output contract of the FastAPI endpoints exposed by `src/api/main.py` (`POST /rag`, `GET /files`, `GET /files/{filename}`, `GET /pdf/{filename}`, `GET /health`) is written as `# Guarantee: <one English sentence>` right before the test that holds it. The list is `docs/guarantees.md`, which has the same standing as `docs/design-decisions.md`. **Behavior not in the list is not a promise and may change without notice.**
 
 Not included:
 
-- `src/generate/rag.py` (the functions starting with an underscore such as `_is_safe_select`, and the routing, search and generation logic in general, including `check_relevance` / `RELEVANCE_THRESHOLD`) and `src/ingest/extract.py` (`extract_field` / `extract_currency` / `extract_item` etc.). They are internal implementation not called directly from outside, and `tests/test_rag_logic.py` and `tests/test_extract.py` are their unit tests
-  - Exception: the property held by `_is_safe_select`, "SQL other than SELECT is not executed", is included as a safety guarantee of the API. The implementation may be replaced freely, but the property may not be given up
-- Serving of static files, enabled only when `DIST_DIR` exists (`/` and the SPA assets)
+- `src/generate/rag.py` (underscore-prefixed functions such as `_is_safe_select`, and all routing, search, and generation logic, including `check_relevance` / `RELEVANCE_THRESHOLD`) and `src/ingest/extract.py` (such as `extract_field` / `extract_currency` / `extract_item`). They are internal implementation not called directly from outside, and `tests/test_rag_logic.py` and `tests/test_extract.py` are their unit tests
+  - Exception: the property that `_is_safe_select` upholds, "SQL other than SELECT is not executed", is included as a safety guarantee of the API. You may replace the implementation freely, but you may not give up the property
+- Static file serving (`/` and the SPA assets), enabled only when `DIST_DIR` exists
 
 Handling guarantees:
 
